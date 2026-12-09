@@ -16,6 +16,8 @@ on:
         options:
           - regular
           - weekly
+          - purge-mock-dry-run
+          - purge-mock
 
 permissions:
   contents: read
