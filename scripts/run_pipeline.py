@@ -11,6 +11,8 @@ Usage:
     uv run python scripts/run_pipeline.py            # regular (default)
     uv run python scripts/run_pipeline.py regular     # ingestion -> processing -> clustering (+ daily alerts)
     uv run python scripts/run_pipeline.py weekly       # regular + weekly digest
+    uv run python scripts/run_pipeline.py purge-mock-dry-run  # count fabricated posts
+    uv run python scripts/run_pipeline.py purge-mock   # delete fabricated posts, then recluster
 """
 
 from __future__ import annotations
@@ -46,9 +48,10 @@ celery_app.conf.update(
     result_backend="cache+memory://",
 )
 
-from apps.worker.tasks.clustering import run_clustering  # noqa: E402
+from apps.worker.tasks.clustering import recluster_all, run_clustering  # noqa: E402
 from apps.worker.tasks.ingestion import run_ingestion_cycle  # noqa: E402
 from apps.worker.tasks.processing import process_raw_posts  # noqa: E402
+from apps.worker.tasks.purge_mock import purge_mock_posts  # noqa: E402
 from apps.worker.tasks.saved_search_alerts import (  # noqa: E402
     send_daily_saved_search_alerts,
 )
@@ -76,6 +79,13 @@ def run_weekly() -> None:
     _run_step("weekly_digest", generate_weekly_digest)
 
 
+def run_purge_mock(apply: bool) -> None:
+    """Delete fabricated posts (dry run unless apply) and rebuild clusters."""
+    _run_step("purge_mock", lambda: purge_mock_posts(apply=apply))
+    if apply:
+        _run_step("recluster_all", recluster_all)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Run the app-idea-miner mining pipeline once, synchronously."
@@ -84,10 +94,11 @@ def main() -> int:
         "mode",
         nargs="?",
         default="regular",
-        choices=["regular", "weekly"],
+        choices=["regular", "weekly", "purge-mock-dry-run", "purge-mock"],
         help=(
             "'regular' (ingestion -> processing -> clustering + daily alerts, "
-            "default) or 'weekly' (regular + weekly digest)."
+            "default), 'weekly' (regular + weekly digest), or "
+            "'purge-mock-dry-run' / 'purge-mock' (count / delete fabricated posts)."
         ),
     )
     args = parser.parse_args()
@@ -97,6 +108,10 @@ def main() -> int:
     try:
         if args.mode == "weekly":
             run_weekly()
+        elif args.mode == "purge-mock-dry-run":
+            run_purge_mock(apply=False)
+        elif args.mode == "purge-mock":
+            run_purge_mock(apply=True)
         else:
             run_regular()
     except Exception:
