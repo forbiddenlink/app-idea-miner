@@ -77,8 +77,13 @@ class NotionService:
         source_id = str(cluster.id)
 
         try:
-            existing_page_id = await self._find_existing_page(source_id)
+            existing_page_id = await self._find_existing_page(source_id, cluster.label)
             properties = self._build_properties(cluster, top_competitors)
+            if existing_page_id:
+                # Status, Context and Date Added belong to the human once the row
+                # exists; re-sending them would undo manual triage every run.
+                for curated in ("Status", "Context", "Date Added"):
+                    properties.pop(curated, None)
 
             async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT) as client:
                 if existing_page_id:
@@ -111,20 +116,27 @@ class NotionService:
             logger.error(f"Notion push error for cluster {source_id}: {e}")
             return False
 
-    async def _find_existing_page(self, source_id: str) -> str | None:
+    async def _find_existing_page(self, source_id: str, label: str) -> str | None:
         """
-        Query the data source for a page whose "Source ID" matches this cluster.
+        Find the page for this cluster by "Source ID" or, failing that, by title.
+
+        Clustering rebuilds every cluster each run, so cluster ids are not stable.
+        Matching on the label as well keeps the same idea on one Notion row; the
+        PATCH then moves the row's Source ID to the new cluster id.
 
         Args:
-            source_id: str(cluster.id), the idempotency key
+            source_id: str(cluster.id)
+            label: cluster.label, written to the "Idea" title property
 
         Returns:
             The existing page id, or None if no match was found (or the query failed).
         """
         query_payload = {
             "filter": {
-                "property": "Source ID",
-                "rich_text": {"equals": source_id},
+                "or": [
+                    {"property": "Source ID", "rich_text": {"equals": source_id}},
+                    {"property": "Idea", "title": {"equals": label}},
+                ]
             }
         }
 

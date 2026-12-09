@@ -140,9 +140,12 @@ class TestIdempotency:
         assert query_call.args[0] == (
             f"{service.API_BASE}/data_sources/{service.data_source_id}/query"
         )
-        query_body = query_call.kwargs["json"]
-        assert query_body["filter"]["property"] == "Source ID"
-        assert query_body["filter"]["rich_text"]["equals"] == str(cluster.id)
+        clauses = query_call.kwargs["json"]["filter"]["or"]
+        assert {
+            "property": "Source ID",
+            "rich_text": {"equals": str(cluster.id)},
+        } in clauses
+        assert {"property": "Idea", "title": {"equals": cluster.label}} in clauses
 
     @pytest.mark.asyncio
     async def test_creates_new_page_when_no_existing_match(self, service):
@@ -179,6 +182,23 @@ class TestIdempotency:
         patch_call = mock_client.patch.call_args
         assert patch_call.args[0] == f"{service.API_BASE}/pages/existing-page-123"
         mock_client.post.assert_called_once()  # only the idempotency query, no create
+
+    @pytest.mark.asyncio
+    async def test_update_leaves_human_curated_fields_alone(self, service):
+        cluster = _make_cluster()
+        mock_client = _make_mock_client(query_results=[{"id": "existing-page-123"}])
+
+        with patch(
+            "packages.core.services.notion_service.httpx.AsyncClient",
+            return_value=mock_client,
+        ):
+            await service.push_cluster(cluster)
+
+        sent = mock_client.patch.call_args.kwargs["json"]["properties"]
+        assert "Status" not in sent
+        assert "Context" not in sent
+        assert "Date Added" not in sent
+        assert sent["Source ID"]["rich_text"][0]["text"]["content"] == str(cluster.id)
 
 
 class TestNoOp:
