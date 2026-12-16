@@ -1,0 +1,16 @@
+# App-Idea Miner
+
+> Collects "I wish there was an app..." posts from RSS feeds, clusters them, and shows the evidence behind each cluster.
+
+Posts are ingested with deduplication, grouped with HDBSCAN over TF-IDF vectors, and backed by the original quotes and source links. The UI covers a dashboard, cluster and idea browsing, analytics and opportunities.
+
+## App
+- [Dashboard](https://app-idea-miner.vercel.app/): key metrics and top clusters
+- [Clusters](https://app-idea-miner.vercel.app/clusters): explore grouped ideas
+- [Ideas](https://app-idea-miner.vercel.app/ideas): browse individual posts
+- [Analytics](https://app-idea-miner.vercel.app/analytics): trends, domains and sentiment
+- [Opportunities](https://app-idea-miner.vercel.app/opportunities): opportunity scores for idea clusters
+
+## Optional
+- [API docs](https://app-idea-miner.vercel.app/docs): interactive reference for the backend API
+- [Source on GitHub](https://github.com/forbiddenlink/app-idea-miner): code and README
