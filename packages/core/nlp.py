@@ -87,6 +87,17 @@ class LLMIdea(BaseModel):
     target_user: str
     urgency: Literal["low", "medium", "high"]
     confidence: float
+    evidence_quote: str
+
+
+def _normalize_for_match(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _quote_in_text(quote: str, text: str) -> bool:
+    """True when the model's supporting quote appears in the post (whitespace and case ignored)."""
+    needle = _normalize_for_match(quote)
+    return bool(needle) and needle in _normalize_for_match(text)
 
 
 class LLMIdeas(BaseModel):
@@ -172,6 +183,7 @@ For each idea give:
 - target_user: who has this problem
 - urgency: low, medium, or high
 - confidence: 0.0 to 1.0
+- evidence_quote: the exact words from the post that show this need, copied verbatim
 
 Return an empty ideas list if no clear app ideas or pain points are found.
 Only include items where confidence >= 0.5.""",
@@ -191,7 +203,7 @@ Only include items where confidence >= 0.5.""",
         valid_ideas = [
             {**idea.model_dump(), "source": "llm"}
             for idea in parsed.ideas
-            if idea.confidence >= 0.5
+            if idea.confidence >= 0.5 and _quote_in_text(idea.evidence_quote, text)
         ]
 
         logger.debug(f"LLM extracted {len(valid_ideas)} ideas from text")

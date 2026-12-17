@@ -55,12 +55,14 @@ class TestExtractIdeasLlm:
                 "target_user": "plant owners",
                 "urgency": "high",
                 "confidence": 0.9,
+                "evidence_quote": "tracked my houseplant watering schedule",
             },
             {
                 "problem_statement": "Vague gripe",
                 "target_user": "anyone",
                 "urgency": "low",
                 "confidence": 0.3,
+                "evidence_quote": "I really wish",
             },
         )
         with patch("anthropic.Anthropic", return_value=_mock_client(parsed)):
@@ -71,9 +73,38 @@ class TestExtractIdeasLlm:
                 "target_user": "plant owners",
                 "urgency": "high",
                 "confidence": 0.9,
+                "evidence_quote": "tracked my houseplant watering schedule",
                 "source": "llm",
             }
         ]
+
+    def test_drops_ideas_whose_quote_is_not_in_the_post(self):
+        parsed = _ideas(
+            {
+                "problem_statement": "Track plant watering",
+                "target_user": "plant owners",
+                "urgency": "high",
+                "confidence": 0.9,
+                "evidence_quote": "I  really WISH there was an app",
+            },
+            {
+                "problem_statement": "Invented budgeting app",
+                "target_user": "students",
+                "urgency": "medium",
+                "confidence": 0.8,
+                "evidence_quote": "I need a budgeting app for college",
+            },
+            {
+                "problem_statement": "Empty quote",
+                "target_user": "anyone",
+                "urgency": "low",
+                "confidence": 0.9,
+                "evidence_quote": "   ",
+            },
+        )
+        with patch("anthropic.Anthropic", return_value=_mock_client(parsed)):
+            result = extract_ideas_llm(POST)
+        assert [i["problem_statement"] for i in result] == ["Track plant watering"]
 
     def test_refusal_returns_empty(self):
         client = _mock_client(None, stop_reason="refusal")
