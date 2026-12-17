@@ -78,7 +78,7 @@ class TestExtractIdeasLlm:
             }
         ]
 
-    def test_drops_ideas_whose_quote_is_not_in_the_post(self):
+    def test_drops_ideas_whose_quote_is_not_in_the_post(self, caplog):
         parsed = _ideas(
             {
                 "problem_statement": "Track plant watering",
@@ -102,9 +102,13 @@ class TestExtractIdeasLlm:
                 "evidence_quote": "   ",
             },
         )
-        with patch("anthropic.Anthropic", return_value=_mock_client(parsed)):
+        with (
+            caplog.at_level("INFO"),
+            patch("anthropic.Anthropic", return_value=_mock_client(parsed)),
+        ):
             result = extract_ideas_llm(POST)
         assert [i["problem_statement"] for i in result] == ["Track plant watering"]
+        assert "LLM quote check dropped 2 of 3 ideas" in caplog.text
 
     def test_refusal_returns_empty(self):
         client = _mock_client(None, stop_reason="refusal")

@@ -200,11 +200,15 @@ Only include items where confidence >= 0.5.""",
             )
             return []
 
+        confident = [idea for idea in parsed.ideas if idea.confidence >= 0.5]
         valid_ideas = [
             {**idea.model_dump(), "source": "llm"}
-            for idea in parsed.ideas
-            if idea.confidence >= 0.5 and _quote_in_text(idea.evidence_quote, text)
+            for idea in confident
+            if _quote_in_text(idea.evidence_quote, text)
         ]
+        unquoted = len(confident) - len(valid_ideas)
+        if unquoted:
+            logger.info(f"LLM quote check dropped {unquoted} of {len(confident)} ideas")
 
         logger.debug(f"LLM extracted {len(valid_ideas)} ideas from text")
         return valid_ideas
