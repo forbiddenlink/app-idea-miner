@@ -55,12 +55,14 @@ class TestExtractIdeasLlm:
                 "target_user": "plant owners",
                 "urgency": "high",
                 "confidence": 0.9,
+                "evidence_quote": "tracked my houseplant watering schedule",
             },
             {
                 "problem_statement": "Vague gripe",
                 "target_user": "anyone",
                 "urgency": "low",
                 "confidence": 0.3,
+                "evidence_quote": "I really wish",
             },
         )
         with patch("anthropic.Anthropic", return_value=_mock_client(parsed)):
@@ -71,9 +73,42 @@ class TestExtractIdeasLlm:
                 "target_user": "plant owners",
                 "urgency": "high",
                 "confidence": 0.9,
+                "evidence_quote": "tracked my houseplant watering schedule",
                 "source": "llm",
             }
         ]
+
+    def test_drops_ideas_whose_quote_is_not_in_the_post(self, caplog):
+        parsed = _ideas(
+            {
+                "problem_statement": "Track plant watering",
+                "target_user": "plant owners",
+                "urgency": "high",
+                "confidence": 0.9,
+                "evidence_quote": "I  really WISH there was an app",
+            },
+            {
+                "problem_statement": "Invented budgeting app",
+                "target_user": "students",
+                "urgency": "medium",
+                "confidence": 0.8,
+                "evidence_quote": "I need a budgeting app for college",
+            },
+            {
+                "problem_statement": "Empty quote",
+                "target_user": "anyone",
+                "urgency": "low",
+                "confidence": 0.9,
+                "evidence_quote": "   ",
+            },
+        )
+        with (
+            caplog.at_level("INFO"),
+            patch("anthropic.Anthropic", return_value=_mock_client(parsed)),
+        ):
+            result = extract_ideas_llm(POST)
+        assert [i["problem_statement"] for i in result] == ["Track plant watering"]
+        assert "LLM quote check dropped 2 of 3 ideas" in caplog.text
 
     def test_refusal_returns_empty(self):
         client = _mock_client(None, stop_reason="refusal")
@@ -90,3 +125,13 @@ class TestExtractIdeasLlm:
         with patch("anthropic.Anthropic", return_value=_mock_client(_ideas())):
             extract_ideas_llm(POST)
         assert nlp._llm_call_count == 1
+
+
+def test_quote_match_ignores_trailing_punctuation_and_curly_apostrophes():
+    from packages.core.nlp import _quote_in_text
+
+    post = "I can't find an app that tracks watering, so plants keep dying"
+    assert _quote_in_text("I can’t find an app that tracks watering.", post)
+    assert _quote_in_text("so plants keep dying!", post)
+    assert not _quote_in_text("I can't find a budgeting app.", post)
+    assert not _quote_in_text(" ... ", post)
