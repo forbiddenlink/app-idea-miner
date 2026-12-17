@@ -125,3 +125,13 @@ class TestExtractIdeasLlm:
         with patch("anthropic.Anthropic", return_value=_mock_client(_ideas())):
             extract_ideas_llm(POST)
         assert nlp._llm_call_count == 1
+
+
+def test_quote_match_ignores_trailing_punctuation_and_curly_apostrophes():
+    from packages.core.nlp import _quote_in_text
+
+    post = "I can't find an app that tracks watering, so plants keep dying"
+    assert _quote_in_text("I can’t find an app that tracks watering.", post)
+    assert _quote_in_text("so plants keep dying!", post)
+    assert not _quote_in_text("I can't find a budgeting app.", post)
+    assert not _quote_in_text(" ... ", post)

@@ -91,12 +91,17 @@ class LLMIdea(BaseModel):
 
 
 def _normalize_for_match(text: str) -> str:
+    text = text.replace("\u2018", "'").replace("\u2019", "'")
     return " ".join(text.split()).casefold()
 
 
 def _quote_in_text(quote: str, text: str) -> bool:
-    """True when the model's supporting quote appears in the post (whitespace and case ignored)."""
-    needle = _normalize_for_match(quote)
+    """True when the model's supporting quote appears in the post.
+
+    Whitespace, case and curly apostrophes are ignored. Models often trim a quote and close
+    it with their own punctuation, so trailing punctuation on the quote is ignored too.
+    """
+    needle = _normalize_for_match(quote).rstrip(" .,;:!?\u2026")
     return bool(needle) and needle in _normalize_for_match(text)
 
 
