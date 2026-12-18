@@ -88,6 +88,10 @@ async def db_engine():
     Skips automatically when PostgreSQL is not reachable.
     """
     if not await _check_db_available():
+        # CI sets REQUIRE_DB so an unreachable database fails the job instead of
+        # skipping every integration test and reporting green.
+        if os.environ.get("REQUIRE_DB"):
+            pytest.fail("PostgreSQL not available but REQUIRE_DB is set")
         pytest.skip(
             "PostgreSQL not available – set ADMIN_DATABASE_URL to enable integration tests"
         )

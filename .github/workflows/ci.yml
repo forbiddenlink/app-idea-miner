@@ -74,6 +74,7 @@ jobs:
         env:
           ADMIN_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/postgres
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/appideas_test
+          REQUIRE_DB: "1"
         run: |
           export PYTHONPATH=$PYTHONPATH:.
           uv run pytest tests/ -m "not requires_db"
@@ -82,6 +83,7 @@ jobs:
         env:
           ADMIN_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/postgres
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/appideas_test
+          REQUIRE_DB: "1"
         run: |
           export PYTHONPATH=$PYTHONPATH:.
           uv run pytest tests/ -m "requires_db"
