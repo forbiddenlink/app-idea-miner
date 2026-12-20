@@ -280,9 +280,13 @@ Name the shared need as a product opportunity in 4 to 8 plain words, like "Bulk 
 
     parsed = response.parsed_output
     if parsed is None:
+        logger.warning(
+            f"LLM cluster label unparsed (stop_reason={response.stop_reason})"
+        )
         return None
     label = parsed.label.strip().strip('"').rstrip(".").strip()
     if not label or len(label.split()) > _LLM_LABEL_MAX_WORDS:
+        logger.warning(f"LLM cluster label rejected: {label!r}")
         return None
     return label
 
