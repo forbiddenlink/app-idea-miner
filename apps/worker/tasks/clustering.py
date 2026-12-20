@@ -20,6 +20,7 @@ from packages.core.clustering import cluster_ideas as run_clustering_algorithm
 from packages.core.clustering import get_cluster_engine
 from packages.core.database import AsyncSessionLocal
 from packages.core.models import Cluster, ClusterMembership, IdeaCandidate, RawPost
+from packages.core.nlp import LLM_LABEL_TOP_CLUSTERS, label_cluster_llm
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,64 @@ def clusterable_ideas_stmt(min_quality: float):
         )
         .order_by(IdeaCandidate.quality_score.desc())
     )
+
+
+async def _load_post_meta(session, ideas) -> dict[Any, tuple[str, str, Any]]:
+    """Map raw_post_id to (author key, source, published_at) for the given ideas."""
+    post_ids = {idea.raw_post_id for idea in ideas}
+    if not post_ids:
+        return {}
+    rows = await session.execute(
+        select(RawPost.id, RawPost.author, RawPost.source, RawPost.published_at).where(
+            RawPost.id.in_(post_ids)
+        )
+    )
+    return {
+        row.id: ((row.author or "").strip().lower(), row.source, row.published_at)
+        for row in rows
+    }
+
+
+def cluster_signals(ideas, post_meta: dict) -> dict[str, Any]:
+    """
+    Demand signals for one cluster: distinct authors, source spread, the share
+    of ideas with a willingness-to-pay cue, and publish timestamps.
+
+    A post with no author counts as its own author, so anonymous sources
+    (RSS, some App Store reviews) are not collapsed into one voice. The trend
+    uses when the post was published, not when this pipeline extracted it;
+    extraction time only measures ingestion, not demand.
+    """
+    authors: set[str] = set()
+    sources: set[str] = set()
+    timestamps = []
+    for idea in ideas:
+        author, source, published_at = post_meta.get(idea.raw_post_id, ("", None, None))
+        authors.add(f"{source}:{author}" if author else f"post:{idea.raw_post_id}")
+        if source:
+            sources.add(source)
+        timestamps.append(published_at or idea.extracted_at)
+    wtp = sum(1 for idea in ideas if idea.has_wtp_signal)
+    return {
+        "distinct_authors": len(authors),
+        "source_count": max(len(sources), 1),
+        "wtp_share": wtp / len(ideas) if ideas else 0.0,
+        "timestamps": [t for t in timestamps if t is not None],
+    }
+
+
+def _relabel_top_clusters(created: list[tuple[Cluster, list[str]]]) -> int:
+    """Give the highest-scoring clusters an LLM-written name; return how many."""
+    ranked = sorted(created, key=lambda pair: pair[0].quality_score or 0, reverse=True)
+    relabeled = 0
+    for cluster, texts in ranked[:LLM_LABEL_TOP_CLUSTERS]:
+        label = label_cluster_llm(texts)
+        if label:
+            cluster.label = label
+            relabeled += 1
+    if relabeled:
+        logger.info(f"LLM relabeled {relabeled} of {len(created)} clusters")
+    return relabeled
 
 
 @celery_app.task(
@@ -131,6 +190,8 @@ async def _run_clustering_async(
 
             logger.info(f"Fetched {len(ideas)} valid ideas for clustering")
 
+            post_meta = await _load_post_meta(session, ideas)
+
             # Step 3: Run clustering
             texts = [idea.problem_statement for idea in ideas]
             logger.info("Running clustering algorithm...")
@@ -145,6 +206,7 @@ async def _run_clustering_async(
 
             # Step 4: Create Cluster records
             clusters_created = 0
+            created_clusters: list[tuple[Cluster, list[str]]] = []
             memberships_created = 0
 
             for cluster_id in range(cluster_result.n_clusters):
@@ -165,15 +227,20 @@ async def _run_clustering_async(
                     sum(idea.quality_score for idea in cluster_ideas) / idea_count
                 )
 
-                timestamps = [idea.extracted_at for idea in cluster_ideas]
+                signals = cluster_signals(cluster_ideas, post_meta)
                 engine = get_cluster_engine()
-                trend_score = engine.calculate_trend_score(timestamps, window_days=7)
+                trend_score = engine.calculate_trend_score(
+                    signals["timestamps"], window_days=7
+                )
 
                 quality_score = engine.score_cluster(
                     size=idea_count,
                     avg_sentiment=avg_sentiment,
                     avg_quality=avg_quality,
                     trend_score=trend_score,
+                    distinct_authors=signals["distinct_authors"],
+                    wtp_share=signals["wtp_share"],
+                    source_count=signals["source_count"],
                 )
 
                 keywords = cluster_result.keywords.get(cluster_id, [])
@@ -197,6 +264,7 @@ async def _run_clustering_async(
                 )
                 session.add(cluster)
                 await session.flush()
+                created_clusters.append((cluster, cluster_texts))
 
                 clusters_created += 1
                 logger.debug(
@@ -228,6 +296,8 @@ async def _run_clustering_async(
                     )
                     session.add(membership)
                     memberships_created += 1
+
+            _relabel_top_clusters(created_clusters)
 
             # Commit all changes
             await session.commit()
@@ -336,7 +406,8 @@ async def _update_cluster_trends_async() -> dict[str, Any]:
                 idea_result = await session.execute(idea_stmt)
                 ideas = idea_result.scalars().all()
 
-                timestamps = [idea.extracted_at for idea in ideas]
+                post_meta = await _load_post_meta(session, ideas)
+                timestamps = cluster_signals(ideas, post_meta)["timestamps"]
 
                 new_trend_score = engine.calculate_trend_score(
                     timestamps, window_days=7
