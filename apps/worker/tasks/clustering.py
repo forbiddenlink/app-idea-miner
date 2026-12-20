@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from apps.worker.celery_app import celery_app
 from apps.worker.tasks.notion_sync import schedule_notion_sync
@@ -19,9 +19,33 @@ from packages.core.cache import invalidate_analytics_cache, invalidate_clusters_
 from packages.core.clustering import cluster_ideas as run_clustering_algorithm
 from packages.core.clustering import get_cluster_engine
 from packages.core.database import AsyncSessionLocal
-from packages.core.models import Cluster, ClusterMembership, IdeaCandidate
+from packages.core.models import Cluster, ClusterMembership, IdeaCandidate, RawPost
 
 logger = logging.getLogger(__name__)
+
+
+# Authors the source mock generators use (reddit, producthunt, appstore).
+MOCK_AUTHORS = ("mock_user", "maker_mock", "mock_reviewer")
+
+
+def clusterable_ideas_stmt(min_quality: float):
+    """Valid ideas at or above min_quality, excluding fabricated Reddit mock posts.
+
+    Mock posts saved before the ingestion filter (2026-11-15) are still in the DB.
+    Newer ones carry source_metadata["mock"]; ones before 2026-07-29 only have
+    a mock author name (see MOCK_AUTHORS).
+    """
+    return (
+        select(IdeaCandidate)
+        .join(RawPost, RawPost.id == IdeaCandidate.raw_post_id)
+        .where(
+            IdeaCandidate.is_valid == True,  # noqa: E712
+            IdeaCandidate.quality_score >= min_quality,
+            RawPost.source_metadata["mock"].astext.is_distinct_from("true"),
+            or_(RawPost.author.is_(None), RawPost.author.notin_(MOCK_AUTHORS)),
+        )
+        .order_by(IdeaCandidate.quality_score.desc())
+    )
 
 
 @celery_app.task(
@@ -91,14 +115,7 @@ async def _run_clustering_async(
 
             # Step 2: Fetch valid ideas
             logger.info(f"Fetching ideas with quality >= {min_quality}...")
-            stmt = (
-                select(IdeaCandidate)
-                .where(
-                    IdeaCandidate.is_valid == True,
-                    IdeaCandidate.quality_score >= min_quality,
-                )
-                .order_by(IdeaCandidate.quality_score.desc())
-            )
+            stmt = clusterable_ideas_stmt(min_quality)
 
             result = await session.execute(stmt)
             ideas = result.scalars().all()
