@@ -315,6 +315,10 @@ class TextProcessor:
         # Questions about apps
         r"(?:Is|Are) there (?:any )?apps? (?:that|to) (.+?)\?",
         r"(?:Does|Do) anyone know (?:of )?(?:an? )?apps? (?:that|to) (.+?)\?",
+        # Demand phrasing common on Hacker News and Stack Exchange
+        r"(?:Is|Are) there (?:an? |any )?(?:tool|service|website|extension|plugin)s? (?:that|to|for) (.+?)(?:[.!?]|$)",
+        r"(?:I'd|I would|We'd|We would) (?:happily |gladly )?pay for (?:an? )?(.+?)(?:[.!?]|$)",
+        r"(?:I'm|I am|We're|We are) (?:\w+ ){0,2}looking for (?:an? )?(?:app|tool|service)s? (?:that|to|for|like|akin to) (.+?)(?:[.!?]|$)",
     ]
 
     def __init__(self):
