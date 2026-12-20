@@ -14,6 +14,19 @@ import pytest
 from packages.core.models import Cluster
 from packages.core.services.notion_service import NotionService
 
+_SUBSCRIPTION_KEYWORDS = [
+    "subscription",
+    "usage",
+    "paid",
+    "difficulty",
+    "costs",
+    "source",
+    "cost",
+    "managing",
+    "create",
+    "tracking",
+]
+
 
 def _make_cluster(**overrides):
     defaults = {
@@ -160,9 +173,9 @@ class TestIdempotency:
         assert {"property": "Idea", "title": {"equals": cluster.label}} in clauses
 
     @pytest.mark.asyncio
-    async def test_also_matches_by_keywords_when_label_changes(self, service):
-        # Relabeling (e.g. a new truncation rule) must not create a second row
-        # for the same cluster, so the lookup also matches the Notes keyword line.
+    async def test_also_queries_by_keywords_when_label_changes(self, service):
+        # Relabeling must not create a second row for the same cluster, so the
+        # lookup also fetches rows whose Notes mention the top keywords.
         cluster = _make_cluster()
         mock_client = _make_mock_client(query_results=[])
 
@@ -173,10 +186,11 @@ class TestIdempotency:
             await service.push_cluster(cluster)
 
         clauses = mock_client.post.call_args_list[0].kwargs["json"]["filter"]["or"]
-        assert {
-            "property": "Notes",
-            "rich_text": {"contains": "Keywords: reading, books, progress\n"},
-        } in clauses
+        for keyword in ("reading", "books", "progress"):
+            assert {
+                "property": "Notes",
+                "rich_text": {"contains": keyword},
+            } in clauses
 
     @pytest.mark.asyncio
     async def test_skips_keyword_match_when_cluster_has_no_keywords(self, service):
@@ -193,15 +207,16 @@ class TestIdempotency:
         assert all(c["property"] != "Notes" for c in clauses)
 
     @pytest.mark.asyncio
-    async def test_ignores_row_whose_keyword_list_only_starts_the_same(self, service):
-        # Notion's "contains" filter does not reliably honor the trailing newline,
-        # so a row with a longer keyword list can come back. It is a different idea.
-        cluster = _make_cluster()
-        longer = _page(
-            "longer-list-page",
-            notes="desc\nKeywords: reading, books, progress, habits\n[auto-mined]",
+    async def test_ignores_row_with_low_keyword_overlap(self, service):
+        cluster = _make_cluster(keywords=_SUBSCRIPTION_KEYWORDS)
+        other = _page(
+            "other-page",
+            notes=(
+                "desc\nKeywords: subscription, games, retro, developers, build, "
+                "community, quickly, share, prototype, engine\n[auto-mined]"
+            ),
         )
-        mock_client = _make_mock_client(query_results=[longer])
+        mock_client = _make_mock_client(query_results=[other])
 
         with patch(
             "packages.core.services.notion_service.httpx.AsyncClient",
@@ -215,13 +230,17 @@ class TestIdempotency:
         )
 
     @pytest.mark.asyncio
-    async def test_matches_row_by_exact_keyword_line(self, service):
-        cluster = _make_cluster()
-        relabeled = _page(
-            "relabeled-page",
-            notes="desc\nKeywords: reading, books, progress\n[auto-mined]",
+    async def test_matches_row_whose_keywords_drifted(self, service):
+        # Real 2026-12-20 pair: 8 shared of 12 total keywords, new LLM label.
+        cluster = _make_cluster(keywords=_SUBSCRIPTION_KEYWORDS)
+        drifted = _page(
+            "drifted-page",
+            notes=(
+                "desc\nKeywords: subscription, subscriptions, difficulty, usage, "
+                "costs, source, paid, create, managing, saas\n[auto-mined]"
+            ),
         )
-        mock_client = _make_mock_client(query_results=[relabeled])
+        mock_client = _make_mock_client(query_results=[drifted])
 
         with patch(
             "packages.core.services.notion_service.httpx.AsyncClient",
@@ -230,7 +249,7 @@ class TestIdempotency:
             await service.push_cluster(cluster)
 
         assert mock_client.patch.call_args.args[0] == (
-            f"{service.API_BASE}/pages/relabeled-page"
+            f"{service.API_BASE}/pages/drifted-page"
         )
 
     @pytest.mark.asyncio

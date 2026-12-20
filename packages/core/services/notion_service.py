@@ -24,6 +24,8 @@ class NotionService:
     NOTION_VERSION = "2025-09-03"
     API_BASE = "https://api.notion.com/v1"
     REQUEST_TIMEOUT = 10.0
+    # Jaccard overlap of keyword sets at which a Notion row is the same idea.
+    KEYWORD_OVERLAP_MIN = 0.5
 
     def __init__(
         self,
@@ -131,11 +133,9 @@ class NotionService:
         Args:
             source_id: str(cluster.id)
             label: cluster.label, written to the "Idea" title property
-            keywords: cluster.keywords. Labels change when the labeling rule
-                changes (#178 lengthened them), so the exact "Keywords: ..." line
-                in Notes is a third match. Hits are re-checked in code
-                (_page_matches), because "contains" alone can also return a
-                row whose keyword list only starts the same way.
+            keywords: cluster.keywords. Labels change between runs, so rows
+                whose Notes contain any of the top three keywords are fetched
+                and re-checked in code (_page_matches) for keyword-set overlap.
 
         Returns:
             The existing page id, or None if no match was found (or the query failed).
@@ -144,14 +144,12 @@ class NotionService:
             {"property": "Source ID", "rich_text": {"equals": source_id}},
             {"property": "Idea", "title": {"equals": label}},
         ]
-        if keywords:
-            clauses.append(
-                {
-                    "property": "Notes",
-                    "rich_text": {"contains": f"Keywords: {', '.join(keywords)}\n"},
-                }
-            )
-        query_payload = {"filter": {"or": clauses}}
+        # Candidate rows for the keyword-overlap check in _page_matches.
+        clauses.extend(
+            {"property": "Notes", "rich_text": {"contains": keyword}}
+            for keyword in keywords[:3]
+        )
+        query_payload = {"filter": {"or": clauses}, "page_size": 100}
 
         async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT) as client:
             response = await client.post(
@@ -167,22 +165,24 @@ class NotionService:
                 )
                 return None
 
-            keyword_line = f"Keywords: {', '.join(keywords)}" if keywords else None
             for page in response.json().get("results", []):
-                if self._page_matches(page, source_id, label, keyword_line):
+                if self._page_matches(page, source_id, label, keywords):
                     return page["id"]
             return None
 
     @staticmethod
     def _page_matches(
-        page: dict[str, Any], source_id: str, label: str, keyword_line: str | None
+        page: dict[str, Any], source_id: str, label: str, keywords: list[str]
     ) -> bool:
         """
         Confirm a query hit really is this cluster.
 
-        Notion's "contains" filter does not reliably honor the trailing newline,
-        so a row whose keyword list only starts the same way can come back. A
-        keyword match counts only when one Notes line equals the keyword line.
+        Clusters are rebuilt every run, so the same need comes back with a new
+        id, often a new LLM label, and a keyword list that has drifted by a few
+        words. A row counts as this cluster when the two keyword sets overlap by
+        at least KEYWORD_OVERLAP_MIN (Jaccard). On 2026-12-20 an exact-line match
+        let "Subscription management..." and "Tools to audit... subscription
+        costs" become two rows while sharing 8 of 12 keywords.
         """
         props = page.get("properties", {})
 
@@ -194,9 +194,21 @@ class NotionService:
             return True
         if plain("Idea", "title") == label:
             return True
-        if keyword_line is None:
+        ours = {k.strip().lower() for k in keywords if k.strip()}
+        if not ours:
             return False
-        return keyword_line in plain("Notes", "rich_text").splitlines()
+        for line in plain("Notes", "rich_text").splitlines():
+            if line.startswith("Keywords: "):
+                theirs = {
+                    k.strip().lower()
+                    for k in line[len("Keywords: ") :].split(",")
+                    if k.strip()
+                }
+                if not theirs:
+                    return False
+                overlap = len(ours & theirs) / len(ours | theirs)
+                return overlap >= NotionService.KEYWORD_OVERLAP_MIN
+        return False
 
     def _build_properties(
         self, cluster: Any, top_competitors: list[dict] | None = None
