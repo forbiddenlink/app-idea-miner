@@ -77,7 +77,9 @@ class NotionService:
         source_id = str(cluster.id)
 
         try:
-            existing_page_id = await self._find_existing_page(source_id, cluster.label)
+            existing_page_id = await self._find_existing_page(
+                source_id, cluster.label, cluster.keywords or []
+            )
             properties = self._build_properties(cluster, top_competitors)
             if existing_page_id:
                 # Status, Context and Date Added belong to the human once the row
@@ -116,9 +118,11 @@ class NotionService:
             logger.error(f"Notion push error for cluster {source_id}: {e}")
             return False
 
-    async def _find_existing_page(self, source_id: str, label: str) -> str | None:
+    async def _find_existing_page(
+        self, source_id: str, label: str, keywords: list[str]
+    ) -> str | None:
         """
-        Find the page for this cluster by "Source ID" or, failing that, by title.
+        Find the page for this cluster by "Source ID", title, or keyword line.
 
         Clustering rebuilds every cluster each run, so cluster ids are not stable.
         Matching on the label as well keeps the same idea on one Notion row; the
@@ -127,18 +131,26 @@ class NotionService:
         Args:
             source_id: str(cluster.id)
             label: cluster.label, written to the "Idea" title property
+            keywords: cluster.keywords. Labels change when the labeling rule
+                changes (#178 lengthened them), so the exact "Keywords: ..." line
+                in Notes is a third match. The trailing newline stops a shorter
+                list from matching a longer one that starts the same way.
 
         Returns:
             The existing page id, or None if no match was found (or the query failed).
         """
-        query_payload = {
-            "filter": {
-                "or": [
-                    {"property": "Source ID", "rich_text": {"equals": source_id}},
-                    {"property": "Idea", "title": {"equals": label}},
-                ]
-            }
-        }
+        clauses: list[dict[str, Any]] = [
+            {"property": "Source ID", "rich_text": {"equals": source_id}},
+            {"property": "Idea", "title": {"equals": label}},
+        ]
+        if keywords:
+            clauses.append(
+                {
+                    "property": "Notes",
+                    "rich_text": {"contains": f"Keywords: {', '.join(keywords)}\n"},
+                }
+            )
+        query_payload = {"filter": {"or": clauses}}
 
         async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT) as client:
             response = await client.post(

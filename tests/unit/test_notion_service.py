@@ -148,6 +148,39 @@ class TestIdempotency:
         assert {"property": "Idea", "title": {"equals": cluster.label}} in clauses
 
     @pytest.mark.asyncio
+    async def test_also_matches_by_keywords_when_label_changes(self, service):
+        # Relabeling (e.g. a new truncation rule) must not create a second row
+        # for the same cluster, so the lookup also matches the Notes keyword line.
+        cluster = _make_cluster()
+        mock_client = _make_mock_client(query_results=[])
+
+        with patch(
+            "packages.core.services.notion_service.httpx.AsyncClient",
+            return_value=mock_client,
+        ):
+            await service.push_cluster(cluster)
+
+        clauses = mock_client.post.call_args_list[0].kwargs["json"]["filter"]["or"]
+        assert {
+            "property": "Notes",
+            "rich_text": {"contains": "Keywords: reading, books, progress\n"},
+        } in clauses
+
+    @pytest.mark.asyncio
+    async def test_skips_keyword_match_when_cluster_has_no_keywords(self, service):
+        cluster = _make_cluster(keywords=[])
+        mock_client = _make_mock_client(query_results=[])
+
+        with patch(
+            "packages.core.services.notion_service.httpx.AsyncClient",
+            return_value=mock_client,
+        ):
+            await service.push_cluster(cluster)
+
+        clauses = mock_client.post.call_args_list[0].kwargs["json"]["filter"]["or"]
+        assert all(c["property"] != "Notes" for c in clauses)
+
+    @pytest.mark.asyncio
     async def test_creates_new_page_when_no_existing_match(self, service):
         cluster = _make_cluster()
         mock_client = _make_mock_client(query_results=[])
