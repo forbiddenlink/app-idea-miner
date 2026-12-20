@@ -333,8 +333,9 @@ class TestInvalidateCache:
             await invalidate_cache("broken:*")
 
     @pytest.mark.asyncio
-    async def test_creates_temp_client_when_no_global_client(self):
+    async def test_creates_temp_client_when_no_global_client(self, monkeypatch):
         """When redis_client is None, a temporary client should be created."""
+        monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
         mock_temp_redis = AsyncMock()
         mock_temp_redis.keys = AsyncMock(return_value=["k1"])
         mock_temp_redis.delete = AsyncMock()
@@ -353,3 +354,18 @@ class TestInvalidateCache:
         mock_temp_redis.keys.assert_awaited_once()
         mock_temp_redis.delete.assert_awaited_once_with("k1")
         mock_temp_redis.close.assert_awaited_once()
+
+
+class TestInvalidateCacheWithoutRedis:
+    async def test_skips_when_no_redis_url(self, monkeypatch):
+        """With no client and no URL, invalidation must not try to connect."""
+        from packages.core import cache as cache_mod
+
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        monkeypatch.delenv("UPSTASH_REDIS_URL", raising=False)
+        with (
+            patch("packages.core.cache.redis_client", None),
+            patch.object(cache_mod.aioredis, "from_url") as from_url,
+        ):
+            await cache_mod.invalidate_cache("clusters:list:*")
+        from_url.assert_not_called()

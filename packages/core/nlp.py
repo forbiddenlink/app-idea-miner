@@ -229,6 +229,64 @@ Only include items where confidence >= 0.5.""",
         return []
 
 
+class LLMClusterLabel(BaseModel):
+    """Structured-output schema for label_cluster_llm."""
+
+    label: str
+
+
+# Representative labels are a member's own sentence cut at 100 characters,
+# which reads as a fragment in Notion ("...ex..."). Only the top clusters are
+# relabeled, because clusters are rebuilt every run and each label is a call.
+LLM_LABEL_TOP_CLUSTERS = 20
+_LLM_LABEL_MAX_WORDS = 10
+
+
+def label_cluster_llm(texts: list[str]) -> str | None:
+    """
+    Name a cluster in 4-8 words from its members' problem statements.
+
+    Returns None when LLM extraction is off, no key is set, or the call fails,
+    so the caller keeps its representative label.
+    """
+    if not texts or not env_is_truthy("USE_LLM_EXTRACTION"):
+        return None
+    api_key = os.getenv("ANTHROPIC_API_KEY")
+    if not api_key:
+        return None
+
+    sample = "\n".join(f"- {t[:300]}" for t in texts[:15])
+    try:
+        from anthropic import Anthropic
+
+        response = Anthropic(api_key=api_key).messages.parse(
+            model="claude-haiku-4-5",
+            max_tokens=100,
+            output_format=LLMClusterLabel,
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"""These are problem statements people wrote, grouped because they describe a similar need:
+
+{sample}
+
+Name the shared need as a product opportunity in 4 to 8 plain words, like "Bulk export of YouTube video comments" or "Offline-first expense tracker for couples". No quotes, no trailing period, no brand-new jargon.""",
+                }
+            ],
+        )
+    except Exception as e:
+        logger.warning(f"LLM cluster label failed: {e}")
+        return None
+
+    parsed = response.parsed_output
+    if parsed is None:
+        return None
+    label = parsed.label.strip().strip('"').rstrip(".").strip()
+    if not label or len(label.split()) > _LLM_LABEL_MAX_WORDS:
+        return None
+    return label
+
+
 def _merge_ideas(regex_ideas: list[dict], llm_ideas: list[dict]) -> list[dict]:
     """
     Merge ideas from regex and LLM extraction, removing duplicates.

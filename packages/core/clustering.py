@@ -186,7 +186,7 @@ class ClusterEngine:
                 norms[norms == 0] = 1  # Avoid division by zero
                 embeddings = embeddings / norms
                 self.embedding_matrix = embeddings
-                clustering_matrix = embeddings
+                clustering_matrix = self._reduce_for_density(embeddings)
                 logger.debug(f"Embedding matrix shape: {embeddings.shape}")
             except ImportError:
                 logger.warning(
@@ -235,6 +235,36 @@ class ClusterEngine:
             n_clusters=n_clusters,
             n_noise=n_noise,
         )
+
+    # HDBSCAN density estimates break down in 384 dimensions: distances between
+    # all points look alike, so most ideas land in noise (62% on 2026-12-20).
+    # Reducing to a few UMAP dimensions first is the standard BERTopic recipe.
+    # Centroids and similarity still use the full embeddings.
+    UMAP_MIN_POINTS = 50
+    UMAP_COMPONENTS = 5
+
+    def _reduce_for_density(self, embeddings: np.ndarray) -> np.ndarray:
+        if len(embeddings) < self.UMAP_MIN_POINTS:
+            return embeddings
+        try:
+            import umap
+        except ImportError:
+            logger.warning("umap-learn not installed; clustering full embeddings")
+            return embeddings
+        reducer = umap.UMAP(
+            n_neighbors=15,
+            n_components=self.UMAP_COMPONENTS,
+            min_dist=0.0,
+            metric="cosine",
+            random_state=42,
+        )
+        reduced = reducer.fit_transform(embeddings)
+        logger.info(
+            "Reduced %d embeddings to %d UMAP dimensions for HDBSCAN",
+            len(embeddings),
+            self.UMAP_COMPONENTS,
+        )
+        return reduced
 
     def _cluster_with_bertopic(self, texts: list[str]) -> ClusterResult:
         """
@@ -601,53 +631,75 @@ class ClusterEngine:
         cut = text[: max_length - 3].rsplit(" ", 1)[0].rstrip(" ,;:-")
         return cut + "..."
 
+    # Demand saturates at this many distinct authors; past it, more voices add little.
+    DEMAND_SATURATION_AUTHORS = 40
+    # A cluster where fewer than this share of ideas come from distinct authors is
+    # mostly one person repeating themselves, so its score is scaled down.
+    MIN_AUTHOR_SHARE = 0.5
+
     def score_cluster(
         self,
         size: int,
         avg_sentiment: float,
         avg_quality: float,
         trend_score: float = 0.0,
+        distinct_authors: int | None = None,
+        wtp_share: float = 0.0,
+        source_count: int = 1,
     ) -> float:
         """
-        Calculate composite quality score for a cluster.
+        Rank a cluster by how much real, unmet, paid-for pain it shows.
 
-        Combines multiple factors:
-        - Size: Larger clusters = more demand (40% weight)
-        - Sentiment: Positive sentiment = easier to build (20% weight)
-        - Quality: Clear problem statements (30% weight)
-        - Trend: Growing interest over time (10% weight)
+        Weights:
+        - Demand (35%): distinct authors, log-scaled, saturating at 40
+        - Pain (15%): negative sentiment. Complaints are the signal in a pain
+          miner, so frustration raises the score instead of lowering it
+        - Quality (20%): clear, specific problem statements
+        - Willingness to pay (10%): share of ideas with a paying-intent cue;
+          a quarter of the cluster counts as full marks
+        - Source spread (10%): the same pain on 3+ independent sources is a
+          pattern, on one source it may be a platform quirk
+        - Recency (10%): share of ideas published in the trend window
+
+        A cluster where most ideas share an author is scaled down: one person
+        posting ten times is not ten people with the problem.
 
         Args:
             size: Number of ideas in cluster
             avg_sentiment: Average sentiment score (-1 to 1)
             avg_quality: Average quality score (0 to 1)
-            trend_score: Temporal growth score (0 to 1)
+            trend_score: Share of ideas in the recent window (0 to 1)
+            distinct_authors: Number of distinct post authors; defaults to size
+            wtp_share: Share of ideas carrying a willingness-to-pay signal (0 to 1)
+            source_count: Number of distinct sources the ideas came from
 
         Returns:
             Composite score from 0 to 1
         """
-        # Normalize size (cap at 50 ideas)
-        size_score = min(size / 50.0, 1.0)
+        authors = size if distinct_authors is None else distinct_authors
+        demand = min(
+            float(np.log1p(max(authors, 0)) / np.log1p(self.DEMAND_SATURATION_AUTHORS)),
+            1.0,
+        )
+        pain = (1.0 - avg_sentiment) / 2.0
+        wtp = min(max(wtp_share, 0.0) * 4.0, 1.0)
+        spread = min(max(source_count - 1, 0) / 2.0, 1.0)
 
-        # Normalize sentiment (-1 to 1 → 0 to 1)
-        sentiment_score = (avg_sentiment + 1) / 2.0
-
-        # Quality is already 0-1
-        quality_score = avg_quality
-
-        # Trend is already 0-1
-
-        # Weighted combination
-        weights = {"size": 0.4, "sentiment": 0.2, "quality": 0.3, "trend": 0.1}
-
-        total_score = (
-            weights["size"] * size_score
-            + weights["sentiment"] * sentiment_score
-            + weights["quality"] * quality_score
-            + weights["trend"] * trend_score
+        total = (
+            0.35 * demand
+            + 0.15 * pain
+            + 0.20 * avg_quality
+            + 0.10 * wtp
+            + 0.10 * spread
+            + 0.10 * trend_score
         )
 
-        return float(total_score)
+        if size >= 3:
+            author_share = authors / size
+            if author_share < self.MIN_AUTHOR_SHARE:
+                total *= 0.5 + author_share
+
+        return float(min(max(total, 0.0), 1.0))
 
     def calculate_trend_score(
         self, idea_timestamps: list[datetime], window_days: int = 7

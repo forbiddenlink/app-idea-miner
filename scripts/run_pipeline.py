@@ -18,9 +18,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
 import os
 import sys
+from datetime import UTC, datetime
 
 # Running `python scripts/run_pipeline.py` puts scripts/ on sys.path[0], not the
 # repo root, so the `apps`/`packages` workspace packages are not importable.
@@ -65,9 +67,47 @@ def _run_step(name: str, func) -> dict:
     return result
 
 
+# A run that adds nothing is normal; a whole day of runs adding nothing means a
+# source broke or every feed went stale (the 2026-12-20 runs fetched 53 posts,
+# all duplicates). Fail the workflow so GitHub's failure email says so.
+STALE_AFTER_HOURS = 24
+
+
+def write_step_summary(stats: dict) -> None:
+    """Per-source counts on the Actions run page, when running in Actions."""
+    path = os.getenv("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = ["| Source | Fetched | New |", "| --- | --- | --- |"]
+    for name, row in (stats.get("by_source") or {}).items():
+        lines.append(f"| {name} | {row['fetched']} | {row['new']} |")
+    lines.append(f"| **Total** | {stats.get('fetched', 0)} | {stats.get('new', 0)} |")
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write("### Ingestion\n\n" + "\n".join(lines) + "\n")
+
+
+def hours_since_last_new_post() -> float | None:
+    """Hours since the newest saved post was fetched; None when there are none."""
+    from sqlalchemy import func, select
+
+    from packages.core.database import AsyncSessionLocal
+    from packages.core.models import RawPost
+
+    async def _query():
+        async with AsyncSessionLocal() as session:
+            return (
+                await session.execute(select(func.max(RawPost.fetched_at)))
+            ).scalar()
+
+    latest = asyncio.run(_query())
+    if latest is None:
+        return None
+    return (datetime.now(UTC) - latest).total_seconds() / 3600
+
+
 def run_regular() -> None:
     """ingestion -> processing -> clustering, then daily saved-search alerts."""
-    _run_step("ingestion", run_ingestion_cycle)
+    write_step_summary(_run_step("ingestion", run_ingestion_cycle) or {})
     _run_step("processing", process_raw_posts)
     _run_step("clustering", run_clustering)
     _run_step("saved_search_alerts_daily", send_daily_saved_search_alerts)
@@ -117,6 +157,17 @@ def main() -> int:
     except Exception:
         logger.exception("Pipeline run failed: mode=%s", args.mode)
         return 1
+
+    if args.mode in ("regular", "weekly"):
+        hours = hours_since_last_new_post()
+        if hours is None or hours > STALE_AFTER_HOURS:
+            logger.error(
+                "No new posts saved in %s hours (limit %s): a source is broken "
+                "or every feed is stale. Check the per-source counts above.",
+                "any" if hours is None else f"{hours:.0f}",
+                STALE_AFTER_HOURS,
+            )
+            return 2
 
     logger.info("Pipeline run complete: mode=%s", args.mode)
     return 0

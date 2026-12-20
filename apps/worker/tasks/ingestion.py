@@ -13,6 +13,7 @@ from apps.worker.celery_app import celery_app
 # Source Plugins
 from apps.worker.sources.appstore import AppStoreSource
 from apps.worker.sources.base import BaseSource
+from apps.worker.sources.bluesky import BlueskySource
 from apps.worker.sources.hackernews import HackerNewsSource, HNDemandSource
 from apps.worker.sources.producthunt import ProductHuntSource
 from apps.worker.sources.reddit import RedditSource
@@ -32,6 +33,7 @@ SOURCE_REGISTRY: list[type[BaseSource]] = [
     HackerNewsSource,
     HNDemandSource,
     StackExchangeSource,
+    BlueskySource,
     AppStoreSource,
 ]
 
@@ -118,6 +120,10 @@ async def _run_ingestion_async(stats: dict):
                 await session.commit()
                 stats["new"] += source_new
                 stats["duplicates"] += source_duplicates
+                stats.setdefault("by_source", {})[source_name] = {
+                    "fetched": len(raw_posts),
+                    "new": source_new,
+                }
                 logger.info(
                     f"Source {source_name}: {source_new} new, {source_duplicates} duplicates"
                 )

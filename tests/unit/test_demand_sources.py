@@ -90,3 +90,56 @@ class TestStackExchangeToRawPost:
             StackExchangeSource()._to_raw_post(self._item(link=None), "softwarerecs")
             is None
         )
+
+
+class TestBlueskyToRawPost:
+    from apps.worker.sources.bluesky import BlueskySource as _Src
+
+    def _item(
+        self,
+        text="Is there an app that tracks my plant watering?",
+        created="2026-12-18T10:00:00Z",
+    ):
+        return {
+            "uri": "at://did:plc:abc/app.bsky.feed.post/3n54abc",
+            "author": {"handle": "someone.bsky.social"},
+            "record": {"text": text, "createdAt": created},
+            "likeCount": 3,
+        }
+
+    def test_demand_post_becomes_raw_post(self):
+        post = self._Src()._to_raw_post(self._item(), "is there an app")
+        assert post is not None
+        assert post.url == "https://bsky.app/profile/someone.bsky.social/post/3n54abc"
+        assert post.source == "bluesky"
+        assert post.author == "someone.bsky.social"
+        assert post.source_metadata["likes"] == 3
+        assert post.published_at.year == 2026
+
+    def test_phrase_without_product_is_dropped(self):
+        item = self._item(text="I wish there was more snow this year")
+        assert self._Src()._to_raw_post(item, "i wish there was") is None
+
+    def test_post_older_than_cutoff_is_dropped(self):
+        from datetime import UTC, datetime
+
+        cutoff = datetime(2026, 12, 19, tzinfo=UTC)
+        assert self._Src()._to_raw_post(self._item(), "is there an app", cutoff) is None
+
+    def test_missing_handle_is_dropped(self):
+        item = self._item()
+        item["author"] = {}
+        assert self._Src()._to_raw_post(item, "is there an app") is None
+
+
+class TestStackExchangeEntities:
+    def test_title_entities_are_decoded(self):
+        item = {
+            "link": "https://webapps.stackexchange.com/q/1",
+            "title": "Why can&#39;t I hide the panel?",
+            "body": "<p>It&#39;s always there</p>",
+            "creation_date": 1766000000,
+        }
+        post = StackExchangeSource()._to_raw_post(item, "webapps")
+        assert post.title == "Why can't I hide the panel?"
+        assert post.content == "It's always there"

@@ -270,55 +270,79 @@ class TestScoreCluster:
 
     def test_zero_inputs(self, engine):
         score = engine.score_cluster(
-            size=0, avg_sentiment=-1.0, avg_quality=0.0, trend_score=0.0
+            size=0, avg_sentiment=1.0, avg_quality=0.0, trend_score=0.0
         )
         assert score >= 0.0
 
     def test_max_inputs(self, engine):
         score = engine.score_cluster(
-            size=100, avg_sentiment=1.0, avg_quality=1.0, trend_score=1.0
+            size=100,
+            avg_sentiment=-1.0,
+            avg_quality=1.0,
+            trend_score=1.0,
+            distinct_authors=100,
+            wtp_share=1.0,
+            source_count=5,
         )
         assert score == pytest.approx(1.0, abs=1e-9)
 
-    def test_larger_cluster_scores_higher(self, engine):
-        small = engine.score_cluster(size=3, avg_sentiment=0.0, avg_quality=0.5)
-        large = engine.score_cluster(size=30, avg_sentiment=0.0, avg_quality=0.5)
-        assert large > small
+    def test_more_distinct_authors_scores_higher(self, engine):
+        few = engine.score_cluster(
+            size=30, avg_sentiment=0.0, avg_quality=0.5, distinct_authors=20
+        )
+        many = engine.score_cluster(
+            size=30, avg_sentiment=0.0, avg_quality=0.5, distinct_authors=30
+        )
+        assert many > few
 
     def test_better_quality_scores_higher(self, engine):
         low = engine.score_cluster(size=10, avg_sentiment=0.0, avg_quality=0.2)
         high = engine.score_cluster(size=10, avg_sentiment=0.0, avg_quality=0.9)
         assert high > low
 
-    def test_positive_sentiment_scores_higher(self, engine):
+    def test_negative_sentiment_scores_higher(self, engine):
+        """Complaints are the signal: frustrated posts mean unmet pain."""
         neg = engine.score_cluster(size=10, avg_sentiment=-0.8, avg_quality=0.5)
         pos = engine.score_cluster(size=10, avg_sentiment=0.8, avg_quality=0.5)
-        assert pos > neg
+        assert neg > pos
 
-    def test_size_capped_at_50(self, engine):
-        """Sizes above 50 should produce the same size component."""
-        s50 = engine.score_cluster(size=50, avg_sentiment=0.0, avg_quality=0.5)
-        s100 = engine.score_cluster(size=100, avg_sentiment=0.0, avg_quality=0.5)
-        assert s50 == pytest.approx(s100, abs=1e-9)
-
-    @pytest.mark.parametrize(
-        "size,sentiment,quality,trend",
-        [
-            (1, 0.0, 0.5, 0.0),
-            (25, 0.5, 0.7, 0.5),
-            (50, 1.0, 1.0, 1.0),
-        ],
-    )
-    def test_known_score_formula(self, engine, size, sentiment, quality, trend):
-        """Verify against the weighted formula directly."""
-        expected = (
-            0.4 * min(size / 50.0, 1.0)
-            + 0.2 * ((sentiment + 1) / 2.0)
-            + 0.3 * quality
-            + 0.1 * trend
+    def test_willingness_to_pay_scores_higher(self, engine):
+        none = engine.score_cluster(size=10, avg_sentiment=0.0, avg_quality=0.5)
+        paying = engine.score_cluster(
+            size=10, avg_sentiment=0.0, avg_quality=0.5, wtp_share=0.3
         )
-        actual = engine.score_cluster(size, sentiment, quality, trend)
-        assert actual == pytest.approx(expected, abs=1e-9)
+        assert paying > none
+
+    def test_cross_source_scores_higher(self, engine):
+        one = engine.score_cluster(
+            size=10, avg_sentiment=0.0, avg_quality=0.5, source_count=1
+        )
+        three = engine.score_cluster(
+            size=10, avg_sentiment=0.0, avg_quality=0.5, source_count=3
+        )
+        assert three > one
+
+    def test_single_author_cluster_is_penalised(self, engine):
+        """One person posting ten times is not ten people with the problem."""
+        spam = engine.score_cluster(
+            size=10, avg_sentiment=0.0, avg_quality=0.5, distinct_authors=1
+        )
+        real = engine.score_cluster(
+            size=10, avg_sentiment=0.0, avg_quality=0.5, distinct_authors=10
+        )
+        assert spam < real * 0.6
+
+    def test_demand_saturates(self, engine):
+        a = engine.score_cluster(size=40, avg_sentiment=0.0, avg_quality=0.5)
+        b = engine.score_cluster(size=400, avg_sentiment=0.0, avg_quality=0.5)
+        assert a == pytest.approx(b, abs=1e-9)
+
+    def test_distinct_authors_defaults_to_size(self, engine):
+        implicit = engine.score_cluster(size=12, avg_sentiment=0.0, avg_quality=0.5)
+        explicit = engine.score_cluster(
+            size=12, avg_sentiment=0.0, avg_quality=0.5, distinct_authors=12
+        )
+        assert implicit == pytest.approx(explicit, abs=1e-9)
 
 
 # ---------------------------------------------------------------------------
