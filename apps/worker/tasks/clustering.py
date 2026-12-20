@@ -19,9 +19,29 @@ from packages.core.cache import invalidate_analytics_cache, invalidate_clusters_
 from packages.core.clustering import cluster_ideas as run_clustering_algorithm
 from packages.core.clustering import get_cluster_engine
 from packages.core.database import AsyncSessionLocal
-from packages.core.models import Cluster, ClusterMembership, IdeaCandidate
+from packages.core.models import Cluster, ClusterMembership, IdeaCandidate, RawPost
 
 logger = logging.getLogger(__name__)
+
+
+def clusterable_ideas_stmt(min_quality: float):
+    """Valid ideas at or above min_quality, excluding fabricated Reddit mock posts.
+
+    Mock posts saved before the ingestion filter (2026-11-15) are still in the DB.
+    Newer ones carry source_metadata["mock"]; ones before 2026-07-29 only have
+    author "mock_user".
+    """
+    return (
+        select(IdeaCandidate)
+        .join(RawPost, RawPost.id == IdeaCandidate.raw_post_id)
+        .where(
+            IdeaCandidate.is_valid == True,  # noqa: E712
+            IdeaCandidate.quality_score >= min_quality,
+            RawPost.source_metadata["mock"].astext.is_distinct_from("true"),
+            RawPost.author.is_distinct_from("mock_user"),
+        )
+        .order_by(IdeaCandidate.quality_score.desc())
+    )
 
 
 @celery_app.task(
@@ -91,14 +111,7 @@ async def _run_clustering_async(
 
             # Step 2: Fetch valid ideas
             logger.info(f"Fetching ideas with quality >= {min_quality}...")
-            stmt = (
-                select(IdeaCandidate)
-                .where(
-                    IdeaCandidate.is_valid == True,
-                    IdeaCandidate.quality_score >= min_quality,
-                )
-                .order_by(IdeaCandidate.quality_score.desc())
-            )
+            stmt = clusterable_ideas_stmt(min_quality)
 
             result = await session.execute(stmt)
             ideas = result.scalars().all()
