@@ -231,6 +231,30 @@ class TestGenerateClusterLabel:
         assert label == "Machine Learning + Data Science"
 
 
+class TestRepresentativeLabel:
+    LONG = (
+        "Developers need to manually manage and integrate multiple AI agents "
+        "across tools, which wastes hours every week"
+    )
+
+    def test_long_label_cuts_at_word_boundary(self, engine):
+        label = engine._representative_label([self.LONG])
+        assert label.endswith("...")
+        body = label[:-3]
+        assert self.LONG.startswith(body)
+        # never cut mid-word: the next char in the source is a space
+        assert self.LONG[len(body)] == " "
+
+    def test_label_keeps_enough_words_to_read(self, engine):
+        label = engine._representative_label([self.LONG])
+        assert "AI agents" in label
+
+    def test_short_label_unchanged(self, engine):
+        assert engine._representative_label(["Track exotic pet vet visits"]) == (
+            "Track exotic pet vet visits"
+        )
+
+
 # ---------------------------------------------------------------------------
 # score_cluster()
 # ---------------------------------------------------------------------------

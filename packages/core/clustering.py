@@ -491,7 +491,7 @@ class ClusterEngine:
             keywords: List of (term, score) tuples
             texts: Optional list of texts in cluster (used by "representative" strategy)
             label_strategy: "keywords" (top 3 keywords joined) or "representative"
-                (shortest representative idea under 60 chars, or truncated centroid-closest text)
+                (shortest representative idea under 100 chars, or centroid-closest text cut at a word)
 
         Returns:
             Human-readable cluster label
@@ -551,7 +551,7 @@ class ClusterEngine:
                     return remainder[0].upper() + remainder[1:]
         return text
 
-    def _representative_label(self, texts: list[str], max_length: int = 60) -> str:
+    def _representative_label(self, texts: list[str], max_length: int = 100) -> str:
         """
         Pick the most representative text from a cluster as the label.
 
@@ -568,18 +568,14 @@ class ClusterEngine:
         """
         if len(texts) == 1:
             text = self._strip_filler_prefix(texts[0])
-            return text if len(text) <= max_length else text[: max_length - 3] + "..."
+            return self._truncate_words(text, max_length)
 
         # Vectorize cluster texts with a simple TF-IDF to find centroid
         try:
             vec = TfidfVectorizer(stop_words="english", norm="l2")
             matrix = vec.fit_transform(texts).toarray()
         except ValueError:
-            return (
-                texts[0][: max_length - 3] + "..."
-                if len(texts[0]) > max_length
-                else texts[0]
-            )
+            return self._truncate_words(texts[0], max_length)
 
         centroid = matrix.mean(axis=0)
         # Cosine similarity (vectors are L2-normed, so dot product = cosine)
@@ -595,7 +591,15 @@ class ClusterEngine:
 
         # Truncate the closest-to-centroid text
         best = self._strip_filler_prefix(texts[ranked_indices[0]])
-        return best if len(best) <= max_length else best[: max_length - 3] + "..."
+        return self._truncate_words(best, max_length)
+
+    @staticmethod
+    def _truncate_words(text: str, max_length: int) -> str:
+        """Shorten text to max_length at a word boundary, adding '...' if cut."""
+        if len(text) <= max_length:
+            return text
+        cut = text[: max_length - 3].rsplit(" ", 1)[0].rstrip(" ,;:-")
+        return cut + "..."
 
     def score_cluster(
         self,
