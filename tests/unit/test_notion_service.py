@@ -57,6 +57,18 @@ def _make_mock_client(query_results, create_status=200, patch_status=200):
     return mock_client
 
 
+def _page(page_id, source_id="other-id", idea="Other label", notes=""):
+    """A Notion query result row with the three properties the matcher reads."""
+    return {
+        "id": page_id,
+        "properties": {
+            "Source ID": {"rich_text": [{"plain_text": source_id}]},
+            "Idea": {"title": [{"plain_text": idea}]},
+            "Notes": {"rich_text": [{"plain_text": notes}]},
+        },
+    }
+
+
 @pytest.fixture
 def service():
     return NotionService(api_key="test-key", data_source_id="test-ds-id")
@@ -181,6 +193,64 @@ class TestIdempotency:
         assert all(c["property"] != "Notes" for c in clauses)
 
     @pytest.mark.asyncio
+    async def test_ignores_row_whose_keyword_list_only_starts_the_same(self, service):
+        # Notion's "contains" filter does not reliably honor the trailing newline,
+        # so a row with a longer keyword list can come back. It is a different idea.
+        cluster = _make_cluster()
+        longer = _page(
+            "longer-list-page",
+            notes="desc\nKeywords: reading, books, progress, habits\n[auto-mined]",
+        )
+        mock_client = _make_mock_client(query_results=[longer])
+
+        with patch(
+            "packages.core.services.notion_service.httpx.AsyncClient",
+            return_value=mock_client,
+        ):
+            await service.push_cluster(cluster)
+
+        mock_client.patch.assert_not_called()
+        assert (
+            mock_client.post.call_args_list[-1].args[0] == f"{service.API_BASE}/pages"
+        )
+
+    @pytest.mark.asyncio
+    async def test_matches_row_by_exact_keyword_line(self, service):
+        cluster = _make_cluster()
+        relabeled = _page(
+            "relabeled-page",
+            notes="desc\nKeywords: reading, books, progress\n[auto-mined]",
+        )
+        mock_client = _make_mock_client(query_results=[relabeled])
+
+        with patch(
+            "packages.core.services.notion_service.httpx.AsyncClient",
+            return_value=mock_client,
+        ):
+            await service.push_cluster(cluster)
+
+        assert mock_client.patch.call_args.args[0] == (
+            f"{service.API_BASE}/pages/relabeled-page"
+        )
+
+    @pytest.mark.asyncio
+    async def test_matches_row_by_title(self, service):
+        cluster = _make_cluster()
+        mock_client = _make_mock_client(
+            query_results=[_page("titled-page", idea=cluster.label)]
+        )
+
+        with patch(
+            "packages.core.services.notion_service.httpx.AsyncClient",
+            return_value=mock_client,
+        ):
+            await service.push_cluster(cluster)
+
+        assert mock_client.patch.call_args.args[0] == (
+            f"{service.API_BASE}/pages/titled-page"
+        )
+
+    @pytest.mark.asyncio
     async def test_creates_new_page_when_no_existing_match(self, service):
         cluster = _make_cluster()
         mock_client = _make_mock_client(query_results=[])
@@ -202,7 +272,9 @@ class TestIdempotency:
     @pytest.mark.asyncio
     async def test_updates_existing_page_when_match_found(self, service):
         cluster = _make_cluster()
-        mock_client = _make_mock_client(query_results=[{"id": "existing-page-123"}])
+        mock_client = _make_mock_client(
+            query_results=[_page("existing-page-123", source_id=str(cluster.id))]
+        )
 
         with patch(
             "packages.core.services.notion_service.httpx.AsyncClient",
@@ -219,7 +291,9 @@ class TestIdempotency:
     @pytest.mark.asyncio
     async def test_update_leaves_human_curated_fields_alone(self, service):
         cluster = _make_cluster()
-        mock_client = _make_mock_client(query_results=[{"id": "existing-page-123"}])
+        mock_client = _make_mock_client(
+            query_results=[_page("existing-page-123", source_id=str(cluster.id))]
+        )
 
         with patch(
             "packages.core.services.notion_service.httpx.AsyncClient",

@@ -133,8 +133,9 @@ class NotionService:
             label: cluster.label, written to the "Idea" title property
             keywords: cluster.keywords. Labels change when the labeling rule
                 changes (#178 lengthened them), so the exact "Keywords: ..." line
-                in Notes is a third match. The trailing newline stops a shorter
-                list from matching a longer one that starts the same way.
+                in Notes is a third match. Hits are re-checked in code
+                (_page_matches), because "contains" alone can also return a
+                row whose keyword list only starts the same way.
 
         Returns:
             The existing page id, or None if no match was found (or the query failed).
@@ -166,8 +167,36 @@ class NotionService:
                 )
                 return None
 
-            results = response.json().get("results", [])
-            return results[0]["id"] if results else None
+            keyword_line = f"Keywords: {', '.join(keywords)}" if keywords else None
+            for page in response.json().get("results", []):
+                if self._page_matches(page, source_id, label, keyword_line):
+                    return page["id"]
+            return None
+
+    @staticmethod
+    def _page_matches(
+        page: dict[str, Any], source_id: str, label: str, keyword_line: str | None
+    ) -> bool:
+        """
+        Confirm a query hit really is this cluster.
+
+        Notion's "contains" filter does not reliably honor the trailing newline,
+        so a row whose keyword list only starts the same way can come back. A
+        keyword match counts only when one Notes line equals the keyword line.
+        """
+        props = page.get("properties", {})
+
+        def plain(name: str, kind: str) -> str:
+            parts = props.get(name, {}).get(kind) or []
+            return "".join(p.get("plain_text", "") for p in parts)
+
+        if plain("Source ID", "rich_text") == source_id:
+            return True
+        if plain("Idea", "title") == label:
+            return True
+        if keyword_line is None:
+            return False
+        return keyword_line in plain("Notes", "rich_text").splitlines()
 
     def _build_properties(
         self, cluster: Any, top_competitors: list[dict] | None = None
