@@ -13,10 +13,11 @@ from apps.worker.celery_app import celery_app
 # Source Plugins
 from apps.worker.sources.appstore import AppStoreSource
 from apps.worker.sources.base import BaseSource
-from apps.worker.sources.hackernews import HackerNewsSource
+from apps.worker.sources.hackernews import HackerNewsSource, HNDemandSource
 from apps.worker.sources.producthunt import ProductHuntSource
 from apps.worker.sources.reddit import RedditSource
 from apps.worker.sources.rss import RSSSource
+from apps.worker.sources.stackexchange import StackExchangeSource
 from packages.core.database import AsyncSessionLocal
 from packages.core.models import RawPost
 
@@ -29,6 +30,8 @@ SOURCE_REGISTRY: list[type[BaseSource]] = [
     RedditSource,
     ProductHuntSource,
     HackerNewsSource,
+    HNDemandSource,
+    StackExchangeSource,
     AppStoreSource,
 ]
 
