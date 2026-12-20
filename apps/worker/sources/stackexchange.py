@@ -1,9 +1,13 @@
 """
 Stack Exchange Source
 Fetches recent questions from Software Recommendations, where every question is
-someone describing software they need. Keyless public API (300 requests/day per IP).
+someone describing software they need, plus the app-support sites (Web Apps,
+Ask Different, Android) where "how do I make X do Y" questions with no answer
+are feature gaps. Keyless public API (300 requests/day per IP; 4 sites x 4 runs
+a day stays far under it).
 """
 
+import html
 import logging
 import re
 from datetime import UTC, datetime
@@ -17,7 +21,9 @@ from packages.core.models import RawPost
 logger = logging.getLogger(__name__)
 
 SE_API = "https://api.stackexchange.com/2.3/questions"
-SITES = ["softwarerecs"]
+# Live 14-day volumes on 2026-12-20: softwarerecs 2, webapps 9, apple 27,
+# android 12. superuser (75) was left out: mostly hardware and OS support.
+SITES = ["softwarerecs", "webapps", "apple", "android"]
 LOOKBACK_DAYS = 14
 PAGE_SIZE = 100
 REQUEST_TIMEOUT = 30.0
@@ -26,7 +32,8 @@ _HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _strip_html(text: str) -> str:
-    return _HTML_TAG_RE.sub("", text)
+    """Remove tags and decode entities; the API returns titles like it&#39;s."""
+    return html.unescape(_HTML_TAG_RE.sub("", text))
 
 
 class StackExchangeSource(BaseSource):
@@ -69,7 +76,7 @@ class StackExchangeSource(BaseSource):
 
     def _to_raw_post(self, item: dict, site: str) -> RawPost | None:
         url = item.get("link")
-        title = item.get("title")
+        title = html.unescape(item.get("title") or "")
         if not url or not title:
             return None
         ts = item.get("creation_date")

@@ -13,6 +13,7 @@ from apps.worker.celery_app import celery_app
 # Source Plugins
 from apps.worker.sources.appstore import AppStoreSource
 from apps.worker.sources.base import BaseSource
+from apps.worker.sources.bluesky import BlueskySource
 from apps.worker.sources.hackernews import HackerNewsSource, HNDemandSource
 from apps.worker.sources.producthunt import ProductHuntSource
 from apps.worker.sources.reddit import RedditSource
@@ -32,6 +33,7 @@ SOURCE_REGISTRY: list[type[BaseSource]] = [
     HackerNewsSource,
     HNDemandSource,
     StackExchangeSource,
+    BlueskySource,
     AppStoreSource,
 ]
 
