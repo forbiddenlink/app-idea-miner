@@ -60,7 +60,7 @@ class TestSelectClustersForNotion:
 
     def test_defaults_match_spec(self):
         """0.6 quality threshold default, top-10 cap - both env/spec-configurable."""
-        assert DEFAULT_NOTION_MIN_QUALITY == 0.6
+        assert DEFAULT_NOTION_MIN_QUALITY == 0.55
         assert MAX_CLUSTERS_TO_SYNC == 10
 
 

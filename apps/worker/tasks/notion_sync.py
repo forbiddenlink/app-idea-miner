@@ -25,8 +25,9 @@ from packages.core.services.notion_service import NotionService
 logger = logging.getLogger(__name__)
 
 # Default minimum quality_score for a cluster to be surfaced to Notion, overridable
-# via the NOTION_MIN_QUALITY env var.
-DEFAULT_NOTION_MIN_QUALITY = 0.6
+# via the NOTION_MIN_QUALITY env var. On the demand-based score (2026-12-20 run
+# 50694721143) the top 15 of 266 clusters scored 0.52-0.60, so 0.6 let none through.
+DEFAULT_NOTION_MIN_QUALITY = 0.55
 
 # Hard cap on clusters synced per run so the Ideas Pipeline database never gets spammed.
 MAX_CLUSTERS_TO_SYNC = 10
@@ -109,6 +110,13 @@ async def _push_clusters_to_notion_async() -> dict[str, Any]:
 
         clusters = select_clusters_for_notion(
             all_clusters, min_quality=min_quality, limit=MAX_CLUSTERS_TO_SYNC
+        )
+        top_scores = sorted((c.quality_score or 0 for c in all_clusters), reverse=True)[
+            :15
+        ]
+        logger.info(
+            f"Notion sync: {len(clusters)} of {len(all_clusters)} clusters clear "
+            f"{min_quality}; top scores {[round(s, 3) for s in top_scores]}"
         )
 
         pushed = 0

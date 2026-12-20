@@ -45,7 +45,7 @@ class TestExtractIdeasLlm:
             extract_ideas_llm(POST)
         kwargs = client.messages.parse.call_args.kwargs
         assert kwargs["output_format"] is LLMIdeas
-        assert kwargs["model"] == "claude-haiku-4-5"
+        assert kwargs["model"] == "claude-haiku-5-5"
         client.messages.create.assert_not_called()
 
     def test_maps_parsed_ideas_and_filters_low_confidence(self):

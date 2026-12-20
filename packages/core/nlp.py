@@ -167,7 +167,7 @@ def extract_ideas_llm(text: str) -> list[dict]:
         client = Anthropic(api_key=api_key)
 
         response = client.messages.parse(
-            model="claude-haiku-4-5",
+            model="claude-haiku-5-5",
             max_tokens=1024,
             output_format=LLMIdeas,
             messages=[
@@ -239,7 +239,9 @@ class LLMClusterLabel(BaseModel):
 # which reads as a fragment in Notion ("...ex..."). Only the top clusters are
 # relabeled, because clusters are rebuilt every run and each label is a call.
 LLM_LABEL_TOP_CLUSTERS = 20
-_LLM_LABEL_MAX_WORDS = 10
+# claude-haiku-5-5 often answers in 11-12 words (run 50695727783 rejected four
+# such labels); 14 keeps those and still drops a runaway sentence.
+_LLM_LABEL_MAX_WORDS = 14
 
 
 def label_cluster_llm(texts: list[str]) -> str | None:
@@ -260,7 +262,7 @@ def label_cluster_llm(texts: list[str]) -> str | None:
         from anthropic import Anthropic
 
         response = Anthropic(api_key=api_key).messages.parse(
-            model="claude-haiku-4-5",
+            model="claude-haiku-5-5",
             max_tokens=100,
             output_format=LLMClusterLabel,
             messages=[
@@ -280,9 +282,13 @@ Name the shared need as a product opportunity in 4 to 8 plain words, like "Bulk 
 
     parsed = response.parsed_output
     if parsed is None:
+        logger.warning(
+            f"LLM cluster label unparsed (stop_reason={response.stop_reason})"
+        )
         return None
     label = parsed.label.strip().strip('"').rstrip(".").strip()
     if not label or len(label.split()) > _LLM_LABEL_MAX_WORDS:
+        logger.warning(f"LLM cluster label rejected: {label!r}")
         return None
     return label
 
