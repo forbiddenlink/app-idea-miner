@@ -77,7 +77,9 @@ class NotionService:
         source_id = str(cluster.id)
 
         try:
-            existing_page_id = await self._find_existing_page(source_id, cluster.label)
+            existing_page_id = await self._find_existing_page(
+                source_id, cluster.label, cluster.keywords or []
+            )
             properties = self._build_properties(cluster, top_competitors)
             if existing_page_id:
                 # Status, Context and Date Added belong to the human once the row
@@ -116,9 +118,11 @@ class NotionService:
             logger.error(f"Notion push error for cluster {source_id}: {e}")
             return False
 
-    async def _find_existing_page(self, source_id: str, label: str) -> str | None:
+    async def _find_existing_page(
+        self, source_id: str, label: str, keywords: list[str]
+    ) -> str | None:
         """
-        Find the page for this cluster by "Source ID" or, failing that, by title.
+        Find the page for this cluster by "Source ID", title, or keyword line.
 
         Clustering rebuilds every cluster each run, so cluster ids are not stable.
         Matching on the label as well keeps the same idea on one Notion row; the
@@ -127,18 +131,27 @@ class NotionService:
         Args:
             source_id: str(cluster.id)
             label: cluster.label, written to the "Idea" title property
+            keywords: cluster.keywords. Labels change when the labeling rule
+                changes (#178 lengthened them), so the exact "Keywords: ..." line
+                in Notes is a third match. Hits are re-checked in code
+                (_page_matches), because "contains" alone can also return a
+                row whose keyword list only starts the same way.
 
         Returns:
             The existing page id, or None if no match was found (or the query failed).
         """
-        query_payload = {
-            "filter": {
-                "or": [
-                    {"property": "Source ID", "rich_text": {"equals": source_id}},
-                    {"property": "Idea", "title": {"equals": label}},
-                ]
-            }
-        }
+        clauses: list[dict[str, Any]] = [
+            {"property": "Source ID", "rich_text": {"equals": source_id}},
+            {"property": "Idea", "title": {"equals": label}},
+        ]
+        if keywords:
+            clauses.append(
+                {
+                    "property": "Notes",
+                    "rich_text": {"contains": f"Keywords: {', '.join(keywords)}\n"},
+                }
+            )
+        query_payload = {"filter": {"or": clauses}}
 
         async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT) as client:
             response = await client.post(
@@ -154,8 +167,36 @@ class NotionService:
                 )
                 return None
 
-            results = response.json().get("results", [])
-            return results[0]["id"] if results else None
+            keyword_line = f"Keywords: {', '.join(keywords)}" if keywords else None
+            for page in response.json().get("results", []):
+                if self._page_matches(page, source_id, label, keyword_line):
+                    return page["id"]
+            return None
+
+    @staticmethod
+    def _page_matches(
+        page: dict[str, Any], source_id: str, label: str, keyword_line: str | None
+    ) -> bool:
+        """
+        Confirm a query hit really is this cluster.
+
+        Notion's "contains" filter does not reliably honor the trailing newline,
+        so a row whose keyword list only starts the same way can come back. A
+        keyword match counts only when one Notes line equals the keyword line.
+        """
+        props = page.get("properties", {})
+
+        def plain(name: str, kind: str) -> str:
+            parts = props.get(name, {}).get(kind) or []
+            return "".join(p.get("plain_text", "") for p in parts)
+
+        if plain("Source ID", "rich_text") == source_id:
+            return True
+        if plain("Idea", "title") == label:
+            return True
+        if keyword_line is None:
+            return False
+        return keyword_line in plain("Notes", "rich_text").splitlines()
 
     def _build_properties(
         self, cluster: Any, top_competitors: list[dict] | None = None
