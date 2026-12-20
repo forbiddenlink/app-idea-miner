@@ -53,6 +53,35 @@ class TestExtractNeedStatements:
         stmts = tp.extract_need_statements(text)
         assert len(stmts) >= 1
 
+    def test_is_there_a_tool_pattern(self, tp):
+        text = "Is there a tool that turns meeting notes into Jira tickets?"
+        stmts = tp.extract_need_statements(text)
+        assert any("meeting notes" in s["statement"].lower() for s in stmts)
+
+    def test_would_pay_for_pattern(self, tp):
+        text = "I'd pay for a service that cancels unused subscriptions for me."
+        stmts = tp.extract_need_statements(text)
+        assert any("subscriptions" in s["statement"].lower() for s in stmts)
+
+    def test_why_is_there_no_pattern(self, tp):
+        text = "Why is there no decent offline map app for hiking trails?"
+        stmts = tp.extract_need_statements(text)
+        assert any("hiking" in s["statement"].lower() for s in stmts)
+
+    def test_looking_for_a_tool_pattern(self, tp):
+        text = "I'm looking for a tool to track invoices across three clients."
+        stmts = tp.extract_need_statements(text)
+        assert any("invoices" in s["statement"].lower() for s in stmts)
+
+    def test_looking_for_a_tool_with_adverb(self, tp):
+        text = "I am really looking for a tool to handle emails and draft replies."
+        stmts = tp.extract_need_statements(text)
+        assert any("emails" in s["statement"].lower() for s in stmts)
+
+    def test_pay_for_without_product_is_ignored(self, tp):
+        text = "We'd pay for that."
+        assert tp.extract_need_statements(text) == []
+
     def test_why_isnt_there_pattern(self, tp):
         text = "Why isn't there an app for comparing insurance quotes?"
         stmts = tp.extract_need_statements(text)
