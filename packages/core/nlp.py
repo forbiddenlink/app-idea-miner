@@ -167,7 +167,7 @@ def extract_ideas_llm(text: str) -> list[dict]:
         client = Anthropic(api_key=api_key)
 
         response = client.messages.parse(
-            model="claude-haiku-4-5",
+            model="claude-haiku-5-5",
             max_tokens=1024,
             output_format=LLMIdeas,
             messages=[
@@ -260,7 +260,7 @@ def label_cluster_llm(texts: list[str]) -> str | None:
         from anthropic import Anthropic
 
         response = Anthropic(api_key=api_key).messages.parse(
-            model="claude-haiku-4-5",
+            model="claude-haiku-5-5",
             max_tokens=100,
             output_format=LLMClusterLabel,
             messages=[

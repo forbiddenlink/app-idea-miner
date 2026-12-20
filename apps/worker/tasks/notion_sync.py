@@ -110,6 +110,13 @@ async def _push_clusters_to_notion_async() -> dict[str, Any]:
         clusters = select_clusters_for_notion(
             all_clusters, min_quality=min_quality, limit=MAX_CLUSTERS_TO_SYNC
         )
+        top_scores = sorted((c.quality_score or 0 for c in all_clusters), reverse=True)[
+            :15
+        ]
+        logger.info(
+            f"Notion sync: {len(clusters)} of {len(all_clusters)} clusters clear "
+            f"{min_quality}; top scores {[round(s, 3) for s in top_scores]}"
+        )
 
         pushed = 0
         failed = 0
