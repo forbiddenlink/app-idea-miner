@@ -37,8 +37,10 @@ async def test_mock_posts_are_not_clusterable(db_session):
     real = await _post_with_idea(db_session, 1, author="someone", source_metadata={})
     await _post_with_idea(db_session, 2, author="x", source_metadata={"mock": True})
     await _post_with_idea(db_session, 3, author="mock_user", source_metadata={})
+    await _post_with_idea(db_session, 4, author="maker_mock", source_metadata={})
+    no_author = await _post_with_idea(db_session, 5, author=None, source_metadata={})
     await db_session.commit()
 
     ideas = (await db_session.execute(clusterable_ideas_stmt(0.3))).scalars().all()
 
-    assert [i.id for i in ideas] == [real.id]
+    assert {i.id for i in ideas} == {real.id, no_author.id}

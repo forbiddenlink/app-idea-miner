@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from apps.worker.celery_app import celery_app
 from apps.worker.tasks.notion_sync import schedule_notion_sync
@@ -24,12 +24,16 @@ from packages.core.models import Cluster, ClusterMembership, IdeaCandidate, RawP
 logger = logging.getLogger(__name__)
 
 
+# Authors the source mock generators use (reddit, producthunt, appstore).
+MOCK_AUTHORS = ("mock_user", "maker_mock", "mock_reviewer")
+
+
 def clusterable_ideas_stmt(min_quality: float):
     """Valid ideas at or above min_quality, excluding fabricated Reddit mock posts.
 
     Mock posts saved before the ingestion filter (2026-11-15) are still in the DB.
     Newer ones carry source_metadata["mock"]; ones before 2026-07-29 only have
-    author "mock_user".
+    a mock author name (see MOCK_AUTHORS).
     """
     return (
         select(IdeaCandidate)
@@ -38,7 +42,7 @@ def clusterable_ideas_stmt(min_quality: float):
             IdeaCandidate.is_valid == True,  # noqa: E712
             IdeaCandidate.quality_score >= min_quality,
             RawPost.source_metadata["mock"].astext.is_distinct_from("true"),
-            RawPost.author.is_distinct_from("mock_user"),
+            or_(RawPost.author.is_(None), RawPost.author.notin_(MOCK_AUTHORS)),
         )
         .order_by(IdeaCandidate.quality_score.desc())
     )
