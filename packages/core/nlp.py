@@ -239,7 +239,9 @@ class LLMClusterLabel(BaseModel):
 # which reads as a fragment in Notion ("...ex..."). Only the top clusters are
 # relabeled, because clusters are rebuilt every run and each label is a call.
 LLM_LABEL_TOP_CLUSTERS = 20
-_LLM_LABEL_MAX_WORDS = 10
+# claude-haiku-5-5 often answers in 11-12 words (run 50695727783 rejected four
+# such labels); 14 keeps those and still drops a runaway sentence.
+_LLM_LABEL_MAX_WORDS = 14
 
 
 def label_cluster_llm(texts: list[str]) -> str | None:

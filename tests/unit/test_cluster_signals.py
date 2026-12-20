@@ -84,6 +84,28 @@ class TestLabelClusterLlmGate:
         monkeypatch.delenv("USE_LLM_EXTRACTION", raising=False)
         assert label_cluster_llm(["something"]) is None
 
+    @staticmethod
+    def _call_with_label(monkeypatch, label: str):
+        from unittest.mock import MagicMock, patch
+
+        from packages.core.nlp import LLMClusterLabel, label_cluster_llm
+
+        monkeypatch.setenv("USE_LLM_EXTRACTION", "true")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+        response = MagicMock(parsed_output=LLMClusterLabel(label=label))
+        client = MagicMock()
+        client.messages.parse.return_value = response
+        with patch("anthropic.Anthropic", return_value=client):
+            return label_cluster_llm(["something"])
+
+    def test_keeps_twelve_word_label(self, monkeypatch):
+        label = "Founder guidance and community for startup decisions, cofounders, and failure recovery"
+        assert self._call_with_label(monkeypatch, label) == label
+
+    def test_rejects_runaway_label(self, monkeypatch):
+        label = " ".join(["word"] * 20)
+        assert self._call_with_label(monkeypatch, label) is None
+
 
 class TestReduceForDensity:
     def test_small_input_is_left_alone(self):
