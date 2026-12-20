@@ -120,6 +120,10 @@ async def _run_ingestion_async(stats: dict):
                 await session.commit()
                 stats["new"] += source_new
                 stats["duplicates"] += source_duplicates
+                stats.setdefault("by_source", {})[source_name] = {
+                    "fetched": len(raw_posts),
+                    "new": source_new,
+                }
                 logger.info(
                     f"Source {source_name}: {source_new} new, {source_duplicates} duplicates"
                 )
