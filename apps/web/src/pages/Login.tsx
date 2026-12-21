@@ -6,6 +6,24 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 
+// FastAPI sends `detail` as a string for HTTPException and as a list of
+// {loc, msg, type} objects for a 422 validation error. Rendering the list
+// as a React child crashes the whole app, so flatten it to text.
+function errorDetailMessage(detail: unknown): string {
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) =>
+        typeof item?.msg === "string"
+          ? item.msg.replace(/^Value error, /, "")
+          : null,
+      )
+      .filter((msg): msg is string => Boolean(msg));
+    if (messages.length > 0) return messages.join(" ");
+  }
+  return "Something went wrong";
+}
+
 export default function Login() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
@@ -35,7 +53,7 @@ export default function Login() {
       navigate(fromPath, { replace: true });
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
-        setError(err.response?.data?.detail ?? "Something went wrong");
+        setError(errorDetailMessage(err.response?.data?.detail));
       } else {
         setError("An unexpected error occurred");
       }

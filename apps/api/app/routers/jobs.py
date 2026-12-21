@@ -15,6 +15,7 @@ from kombu.exceptions import OperationalError as KombuOperationalError
 from pydantic import BaseModel
 
 from apps.api.app.config import get_settings
+from apps.api.app.core.auth import require_operator
 from apps.api.app.core.rate_limit import RateLimiter
 from apps.api.app.core.security import get_api_key
 from apps.api.app.schemas.jobs import (
@@ -56,6 +57,7 @@ class ReclusterJobRequest(BaseModel):
 @router.post(
     "/ingest",
     response_model=JobQueuedResponse,
+    dependencies=[Depends(require_operator)],
     responses={400: {"description": "Bad request"}},
 )
 async def trigger_ingestion(
@@ -98,7 +100,11 @@ class ProcessJobRequest(BaseModel):
     min_quality: float = 0.3
 
 
-@router.post("/process", response_model=JobQueuedResponse)
+@router.post(
+    "/process",
+    response_model=JobQueuedResponse,
+    dependencies=[Depends(require_operator)],
+)
 async def trigger_processing(
     request: Annotated[ProcessJobRequest, Body()] = ProcessJobRequest(),
 ):
@@ -131,7 +137,11 @@ async def trigger_processing(
     }
 
 
-@router.post("/recluster", response_model=JobQueuedResponse)
+@router.post(
+    "/recluster",
+    response_model=JobQueuedResponse,
+    dependencies=[Depends(require_operator)],
+)
 async def trigger_reclustering(
     request: Annotated[ReclusterJobRequest, Body()] = ReclusterJobRequest(),
 ):
@@ -245,6 +255,7 @@ async def get_job_status(job_id: str):
 @router.delete(
     "/{job_id}",
     response_model=JobCancelResponse,
+    dependencies=[Depends(require_operator)],
     responses={
         503: {"description": "Message broker unavailable"},
         500: {"description": "Failed to cancel job"},
