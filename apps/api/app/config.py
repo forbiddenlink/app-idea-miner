@@ -3,10 +3,9 @@ Configuration management using Pydantic Settings.
 Loads environment variables and provides type-safe configuration.
 """
 
-import os
 from functools import lru_cache
 
-from pydantic import field_validator, model_validator
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,14 +52,6 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     API_KEY: str = "dev-api-key"
 
-    @field_validator("API_KEY")
-    @classmethod
-    def validate_api_key_strength(cls, v: str) -> str:
-        """Ensure API key meets minimum security requirements."""
-        if len(v) < 16 and os.getenv("ENV") == "production":
-            raise ValueError("API_KEY must be at least 16 characters in production")
-        return v
-
     @model_validator(mode="after")
     def parse_cors_origins(self):
         """Parse CORS_ORIGINS from comma-separated string to list."""
@@ -70,10 +61,17 @@ class Settings(BaseSettings):
             ]
         return self
 
+    @property
+    def is_deployed(self) -> bool:
+        """True when running where default secrets must be refused."""
+        return self.ENV == "production"
+
     @model_validator(mode="after")
     def validate_production_secrets(self):
         """Ensure default secrets are not used in production."""
-        if self.ENV == "production":
+        if self.is_deployed:
+            if len(self.API_KEY) < 16:
+                raise ValueError("API_KEY must be at least 16 characters in production")
             if self.API_KEY == "dev-api-key":
                 raise ValueError(
                     "API_KEY must be changed from default in production. "
