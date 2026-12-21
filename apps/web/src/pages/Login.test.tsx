@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AxiosError, type AxiosResponse } from "axios";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -76,6 +77,58 @@ describe("Login", () => {
     await waitFor(() => expect(mockRegister).toHaveBeenCalled());
     await waitFor(() =>
       expect(screen.getByText("Home Route")).toBeInTheDocument(),
+    );
+  });
+
+  function rejectWith(status: number, detail: unknown) {
+    return new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+      status,
+      data: { detail },
+    } as AxiosResponse);
+  }
+
+  function submitRegister(password: string) {
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /sign up/i }));
+    fireEvent.change(screen.getByLabelText(/email/i), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: password },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+  }
+
+  it("shows FastAPI validation messages instead of crashing on a 422", async () => {
+    mockRegister.mockRejectedValue(
+      rejectWith(422, [
+        {
+          type: "value_error",
+          loc: ["body", "password"],
+          msg: "Value error, Password must be at least 8 characters",
+          input: "short",
+        },
+      ]),
+    );
+    submitRegister("short");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Password must be at least 8 characters",
+    );
+  });
+
+  it("shows a string detail as-is", async () => {
+    mockRegister.mockRejectedValue(rejectWith(400, "Email already registered"));
+    submitRegister("password123");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Email already registered",
     );
   });
 });
