@@ -2,6 +2,7 @@
 Authentication endpoints: register, login, and current-user.
 """
 
+import asyncio
 import logging
 from typing import Annotated
 from uuid import UUID
@@ -90,7 +91,7 @@ async def register(
         )
     user = User(
         email=normalized_email,
-        hashed_password=get_password_hash(body.password),
+        hashed_password=await asyncio.to_thread(get_password_hash, body.password),
     )
     db.add(user)
     await db.flush()
@@ -113,7 +114,10 @@ async def login(
     """
     normalized_email = body.email.lower().strip()
     user = await db.scalar(select(User).where(User.email == normalized_email))
-    if not user or not verify_password(body.password, str(user.hashed_password)):
+    # bcrypt takes ~100 ms of CPU; a thread keeps other requests moving.
+    if not user or not await asyncio.to_thread(
+        verify_password, body.password, str(user.hashed_password)
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",

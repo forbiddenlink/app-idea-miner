@@ -46,11 +46,7 @@ def validate_webhook_url(url: str) -> None:
     Raises:
         WebhookUrlError: if the URL's scheme or resolved address is unsafe.
     """
-    parsed = urlsplit(url)
-    if parsed.scheme not in ("http", "https"):
-        raise WebhookUrlError(f"Unsupported webhook URL scheme: {parsed.scheme!r}")
-    if not parsed.hostname:
-        raise WebhookUrlError("Webhook URL has no hostname")
+    parsed = urlsplit(check_webhook_url_syntax(url))
 
     try:
         addr_infos = socket.getaddrinfo(parsed.hostname, None)
@@ -59,19 +55,41 @@ def validate_webhook_url(url: str) -> None:
 
     for _family, _type, _proto, _canonname, sockaddr in addr_infos:
         # Strip an IPv6 zone id ("fe80::1%en0") before parsing.
-        ip_str = str(sockaddr[0]).split("%", 1)[0]
-        ip = ipaddress.ip_address(ip_str)
-        # Judge IPv4-mapped IPv6 (::ffff:a.b.c.d) by the embedded IPv4 address.
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
-        # `not is_global` covers private, loopback, link-local (incl. the
-        # 169.254.169.254 metadata address), fc00::/7, fe80::/10, CGNAT
-        # 100.64/10, unspecified and reserved ranges.
-        if not ip.is_global or ip.is_multicast:
-            raise WebhookUrlError(
-                f"Webhook host {parsed.hostname!r} resolves to a "
-                f"non-public address ({ip_str}); refusing to send"
-            )
+        _reject_non_public(str(parsed.hostname), str(sockaddr[0]).split("%", 1)[0])
+
+
+def _reject_non_public(hostname: str, ip_str: str) -> None:
+    ip = ipaddress.ip_address(ip_str)
+    # Judge IPv4-mapped IPv6 (::ffff:a.b.c.d) by the embedded IPv4 address.
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    # `not is_global` covers private, loopback, link-local (incl. the
+    # 169.254.169.254 metadata address), fc00::/7, fe80::/10, CGNAT
+    # 100.64/10, unspecified and reserved ranges.
+    if not ip.is_global or ip.is_multicast:
+        raise WebhookUrlError(
+            f"Webhook host {hostname!r} resolves to a "
+            f"non-public address ({ip_str}); refusing to send"
+        )
+
+
+def check_webhook_url_syntax(url: str) -> str:
+    """
+    The part of validate_webhook_url that needs no network: scheme, hostname,
+    and a hostname that is itself a non-public IP literal. Safe to run on the
+    event loop (API schemas); the DNS check still runs before every send.
+    """
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("http", "https"):
+        raise WebhookUrlError(f"Unsupported webhook URL scheme: {parsed.scheme!r}")
+    if not parsed.hostname:
+        raise WebhookUrlError("Webhook URL has no hostname")
+    try:
+        ipaddress.ip_address(parsed.hostname.split("%", 1)[0])
+    except ValueError:
+        return url  # a name, resolved at send time
+    _reject_non_public(parsed.hostname, parsed.hostname.split("%", 1)[0])
+    return url
 
 
 class NotificationService:

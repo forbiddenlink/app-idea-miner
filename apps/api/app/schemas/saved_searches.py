@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator
 from apps.api.app.schemas.common import PaginationInfo
 from packages.core.services.notification_service import (
     WebhookUrlError,
-    validate_webhook_url,
+    check_webhook_url_syntax,
 )
 
 AlertFrequency = Literal["daily", "weekly"]
@@ -17,10 +17,14 @@ WebhookType = Literal["slack", "discord", "generic"]
 
 
 def _check_webhook_url(value: str | None) -> str | None:
-    """Reject SSRF-prone webhook URLs at save time (empty string clears it)."""
+    """
+    Reject malformed or private-literal webhook URLs at save time (empty
+    string clears it). No DNS here: schemas run on the event loop, and the
+    full resolving check runs in a thread before every send.
+    """
     if value:
         try:
-            validate_webhook_url(value)
+            check_webhook_url_syntax(value)
         except WebhookUrlError as exc:
             raise ValueError(str(exc)) from exc
     return value
