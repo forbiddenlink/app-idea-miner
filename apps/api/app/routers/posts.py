@@ -7,6 +7,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.api.app.core.auth import require_operator
 from apps.api.app.core.constants import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
 from apps.api.app.core.rate_limit import RateLimiter
 from apps.api.app.core.security import get_api_key
@@ -31,7 +32,12 @@ def get_post_service(db: AsyncSession = Depends(get_db)) -> PostService:
     return PostService(db)
 
 
-@router.post("/seed", status_code=status.HTTP_201_CREATED, response_model=SeedResponse)
+@router.post(
+    "/seed",
+    status_code=status.HTTP_201_CREATED,
+    response_model=SeedResponse,
+    dependencies=[Depends(require_operator)],
+)
 async def seed_sample_data(service: PostService = Depends(get_post_service)):
     """
     Load sample posts from data/sample_posts.json.

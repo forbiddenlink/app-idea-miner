@@ -9,11 +9,15 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 import jwt
-from fastapi import HTTPException, Request, Response, Security, status
+from fastapi import Depends, HTTPException, Request, Response, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from passlib.context import CryptContext
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.app.config import get_settings
+from apps.api.app.database import get_db
+from packages.core.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -226,3 +230,31 @@ def verify_csrf_token(request: Request) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="CSRF token missing or invalid",
         )
+
+
+async def require_operator(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """
+    FastAPI dependency for operator-only writes (seeding, pipeline jobs).
+
+    A caller that sent its own X-API-Key already passed get_api_key, so it is
+    an operator (Makefile, CI). A request whose key the browser middleware
+    injected proved nothing, because Sec-Fetch-Site and Origin are forgeable:
+    it must also carry a session for an active admin.
+    """
+    if not getattr(request.state, "api_key_injected", False):
+        return
+
+    forbidden = HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
+    )
+    try:
+        user_id = get_current_user_id(request, await bearer_scheme(request))
+    except HTTPException:
+        raise forbidden from None
+
+    user = await db.scalar(select(User).where(User.id == user_id))
+    if user is None or not user.is_active or not user.is_admin:
+        raise forbidden

@@ -76,4 +76,8 @@ class ServerSideApiKeyMiddleware:
 
         scope = dict(scope)
         scope["headers"] = [*scope["headers"], (b"x-api-key", key.encode())]
+        # The browser signals above are forgeable, so the injected key grants
+        # read access only. require_operator reads this flag to demand an
+        # admin login before any operator-only write.
+        scope["state"] = {**(scope.get("state") or {}), "api_key_injected": True}
         await self.app(scope, receive, send)
