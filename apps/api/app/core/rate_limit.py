@@ -3,7 +3,9 @@ Rate limiting dependency using Redis.
 Implements a fixed window algorithm.
 """
 
+import ipaddress
 import logging
+import os
 
 from fastapi import HTTPException, Request, status
 
@@ -11,6 +13,18 @@ from apps.api.app.config import get_settings
 from packages.core.cache import get_redis_client
 
 logger = logging.getLogger(__name__)
+
+
+def _valid_ip(value: str | None) -> str | None:
+    """The value as an IP string, or None if it is not one."""
+    if not value:
+        return None
+    candidate = value.split(",")[0].strip()
+    try:
+        ipaddress.ip_address(candidate)
+    except ValueError:
+        return None
+    return candidate
 
 
 def get_client_ip(request: Request) -> str:
@@ -24,24 +38,26 @@ def get_client_ip(request: Request) -> str:
     settings = get_settings()
 
     if settings.TRUST_PROXY_HEADERS:
-        # Vercel sets this itself and clients cannot override it.
-        vercel_ip = request.headers.get("x-vercel-forwarded-for")
-        if vercel_ip:
-            return vercel_ip.split(",")[0].strip()
+        # Vercel sets this itself and clients cannot override it, but only on
+        # Vercel: anywhere else it is just a header the client chose.
+        if os.getenv("VERCEL"):
+            vercel_ip = _valid_ip(request.headers.get("x-vercel-forwarded-for"))
+            if vercel_ip:
+                return vercel_ip
 
-        # X-Forwarded-For is "client-supplied..., added-by-our-proxy". Only the
-        # rightmost entry was written by infrastructure we trust; anything to
-        # its left is whatever the client sent and can be forged.
+        # X-Forwarded-For is "client-supplied..., added-by-our-proxy". Behind
+        # one proxy hop only the rightmost entry was written by infrastructure
+        # we trust; anything to its left can be forged.
         forwarded_for = request.headers.get("X-Forwarded-For")
         if forwarded_for:
-            client_ip = forwarded_for.split(",")[-1].strip()
+            client_ip = _valid_ip(forwarded_for.split(",")[-1])
             if client_ip:
                 return client_ip
 
         # Fallback to X-Real-IP (used by some proxies)
-        real_ip = request.headers.get("X-Real-IP")
+        real_ip = _valid_ip(request.headers.get("X-Real-IP"))
         if real_ip:
-            return real_ip.strip()
+            return real_ip
 
     # Direct connection IP (or fallback)
     return request.client.host if request.client else "unknown"
@@ -83,11 +99,12 @@ class RateLimiter:
         key = f"rate_limit:{client_ip}:{route_path}"
 
         try:
-            # Fixed window: the expiry is set only when the window opens, so
-            # steady traffic cannot keep pushing it back.
+            # Fixed window. EXPIRE NX sets the expiry only when the key has
+            # none, so steady traffic cannot push it back, and a key left
+            # without a TTL (a crash between the two calls) heals on the next
+            # request instead of locking the client out for good.
             count = await redis.incr(key)
-            if count == 1:
-                await redis.expire(key, self.seconds)
+            await redis.expire(key, self.seconds, nx=True)
 
             if count > self.times:
                 raise HTTPException(

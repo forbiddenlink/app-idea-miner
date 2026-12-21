@@ -82,9 +82,12 @@ class FakeRedis:
         self.values[key] = self.values.get(key, 0) + 1
         return self.values[key]
 
-    async def expire(self, key, seconds):
+    async def expire(self, key, seconds, nx=False):
         self.expire_calls += 1
+        if nx and key in self.expiry:
+            return False
         self.expiry[key] = self.now + seconds
+        return True
 
 
 @app.get("/limited/{item_id}", dependencies=[Depends(RateLimiter(times=2, seconds=10))])
@@ -117,10 +120,22 @@ async def test_rate_limit_window_does_not_slide_on_each_request():
     """EXPIRE is set once per window, so steady traffic cannot keep it open."""
     fake = FakeRedis()
     with patch("apps.api.app.core.rate_limit.get_redis_client", return_value=fake):
-        for _ in range(3):
-            await _get("/limited")
+        await _get("/limited")
+        first_expiry = dict(fake.expiry)
+        for _ in range(2):
             fake.now += 0.3
-    assert fake.expire_calls == 1
+            await _get("/limited")
+    assert fake.expiry == first_expiry
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_key_without_ttl_heals_instead_of_locking_out():
+    fake = FakeRedis()
+    with patch("apps.api.app.core.rate_limit.get_redis_client", return_value=fake):
+        await _get("/limited")
+        fake.expiry.clear()  # as if the process died between INCR and EXPIRE
+        await _get("/limited")
+    assert fake.expiry, "the next request must restore an expiry"
 
 
 @pytest.mark.asyncio
@@ -265,7 +280,29 @@ def test_get_client_ip_from_x_forwarded_for():
         assert ip == "150.172.238.178"
 
 
-def test_get_client_ip_prefers_vercel_header():
+def test_get_client_ip_ignores_vercel_header_off_vercel(monkeypatch):
+    monkeypatch.delenv("VERCEL", raising=False)
+    mock_request = MagicMock(spec=Request)
+    mock_request.headers = {"x-vercel-forwarded-for": "198.51.100.9"}
+    mock_request.client.host = "10.0.0.1"
+
+    with patch("apps.api.app.core.rate_limit.get_settings") as mock_settings:
+        mock_settings.return_value.TRUST_PROXY_HEADERS = True
+        assert get_client_ip(mock_request) == "10.0.0.1"
+
+
+def test_get_client_ip_rejects_non_ip_forwarded_value():
+    mock_request = MagicMock(spec=Request)
+    mock_request.headers = {"X-Forwarded-For": "1.2.3.4, not-an-ip"}
+    mock_request.client.host = "10.0.0.1"
+
+    with patch("apps.api.app.core.rate_limit.get_settings") as mock_settings:
+        mock_settings.return_value.TRUST_PROXY_HEADERS = True
+        assert get_client_ip(mock_request) == "10.0.0.1"
+
+
+def test_get_client_ip_prefers_vercel_header(monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
     mock_request = MagicMock(spec=Request)
     mock_request.headers = {
         "x-vercel-forwarded-for": "198.51.100.9",
