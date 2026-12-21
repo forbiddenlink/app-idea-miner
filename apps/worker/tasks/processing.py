@@ -26,7 +26,6 @@ from packages.core.nlp import (
     extract_features,
     extract_need_statements,
     generate_embedding,
-    reset_llm_call_count,
 )
 
 logger = logging.getLogger(__name__)
@@ -70,9 +69,6 @@ async def _process_posts_async(batch_size: int, min_quality: float) -> dict[str,
         "errors": 0,
         "error_details": [],
     }
-
-    # Reset LLM call counter at start of processing cycle
-    reset_llm_call_count()
 
     use_llm = env_is_truthy("USE_LLM_EXTRACTION")
 

@@ -22,6 +22,12 @@ on:
 permissions:
   contents: read
 
+# Mondays 06:00 matches both cron entries. Queue a second run instead of
+# overlapping it, so two runs never spend LLM budget or write clusters at once.
+concurrency:
+  group: mine
+  cancel-in-progress: false
+
 jobs:
   mine:
     name: Run mining pipeline

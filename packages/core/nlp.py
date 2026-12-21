@@ -6,6 +6,7 @@ Handles text extraction, sentiment analysis, quality scoring, and embedding gene
 import logging
 import os
 import re
+from datetime import UTC, datetime
 from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel
@@ -111,15 +112,31 @@ class LLMIdeas(BaseModel):
     ideas: list[LLMIdea]
 
 
-# LLM extraction state
+# LLM spend cap: one budget per process per UTC day, shared by extraction and
+# cluster labelling. It used to reset at the start of every processing run, so
+# repeated /jobs/process calls bounded nothing. Not shared across processes;
+# the Anthropic console spend limit is the hard ceiling.
+_LLM_MAX_CALLS_PER_DAY = 100
 _llm_call_count = 0
-_LLM_MAX_CALLS_PER_CYCLE = 100  # Cost control: max LLM calls per ingestion cycle
+_llm_budget_day = ""
 
 
-def reset_llm_call_count():
-    """Reset LLM call counter (call at start of ingestion cycle)."""
-    global _llm_call_count
-    _llm_call_count = 0
+def _utc_today() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+
+def _take_llm_call() -> bool:
+    """Reserve one LLM call from today's budget; False when it is spent."""
+    global _llm_call_count, _llm_budget_day
+    today = _utc_today()
+    if today != _llm_budget_day:
+        _llm_budget_day = today
+        _llm_call_count = 0
+    if _llm_call_count >= _LLM_MAX_CALLS_PER_DAY:
+        logger.debug("LLM call budget for today is spent")
+        return False
+    _llm_call_count += 1
+    return True
 
 
 def extract_ideas_llm(text: str) -> list[dict]:
@@ -135,15 +152,8 @@ def extract_ideas_llm(text: str) -> list[dict]:
     Returns:
         List of dicts with problem_statement, target_user, urgency, confidence
     """
-    global _llm_call_count
-
     # Check if LLM extraction is enabled
     if not env_is_truthy("USE_LLM_EXTRACTION"):
-        return []
-
-    # Cost control: skip if quota exceeded
-    if _llm_call_count >= _LLM_MAX_CALLS_PER_CYCLE:
-        logger.debug("LLM call quota exceeded for this cycle")
         return []
 
     # Cost control: skip if text too short or too long
@@ -159,6 +169,9 @@ def extract_ideas_llm(text: str) -> list[dict]:
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         logger.warning("ANTHROPIC_API_KEY not set, LLM extraction disabled")
+        return []
+
+    if not _take_llm_call():
         return []
 
     try:
@@ -195,8 +208,6 @@ Only include items where confidence >= 0.5.""",
                 }
             ],
         )
-
-        _llm_call_count += 1
 
         parsed = response.parsed_output
         if parsed is None:
@@ -257,7 +268,7 @@ def label_cluster_llm(texts: list[str]) -> str | None:
     if not texts or not env_is_truthy("USE_LLM_EXTRACTION"):
         return None
     api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
+    if not api_key or not _take_llm_call():
         return None
 
     sample = "\n".join(f"- {t[:300]}" for t in texts[:15])
