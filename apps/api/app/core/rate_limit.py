@@ -15,26 +15,27 @@ logger = logging.getLogger(__name__)
 
 def get_client_ip(request: Request) -> str:
     """
-    Get the real client IP address, handling proxy headers safely.
+    Get the client IP the rate limiter buckets on.
 
-    When behind a reverse proxy (Railway, Vercel, nginx), the direct connection
-    IP is the proxy's IP. We need to check X-Forwarded-For header to get the
-    real client IP.
-
-    Security: Only trust proxy headers when TRUST_PROXY_HEADERS is enabled
-    and we're in a known deployment environment.
+    Behind a proxy (Vercel, Railway, nginx) the socket address is the proxy, so
+    proxy headers are read when TRUST_PROXY_HEADERS is on, preferring values a
+    client cannot choose.
     """
     settings = get_settings()
 
     if settings.TRUST_PROXY_HEADERS:
-        # X-Forwarded-For format: "client, proxy1, proxy2"
-        # The leftmost IP is the original client
+        # Vercel sets this itself and clients cannot override it.
+        vercel_ip = request.headers.get("x-vercel-forwarded-for")
+        if vercel_ip:
+            return vercel_ip.split(",")[0].strip()
+
+        # X-Forwarded-For is "client-supplied..., added-by-our-proxy". Only the
+        # rightmost entry was written by infrastructure we trust; anything to
+        # its left is whatever the client sent and can be forged.
         forwarded_for = request.headers.get("X-Forwarded-For")
         if forwarded_for:
-            # Take the first (leftmost) IP - this is the original client
-            client_ip = forwarded_for.split(",")[0].strip()
-            # Basic validation - ensure it looks like an IP
-            if client_ip and "." in client_ip or ":" in client_ip:
+            client_ip = forwarded_for.split(",")[-1].strip()
+            if client_ip:
                 return client_ip
 
         # Fallback to X-Real-IP (used by some proxies)
@@ -75,18 +76,18 @@ class RateLimiter:
                 return
 
         client_ip = get_client_ip(request)
-        # Use a prefix to avoid collisions with other keys
-        key = f"rate_limit:{client_ip}:{request.url.path}"
+        # Bucket on the route template (/clusters/{cluster_id}), not the
+        # concrete path, so changing a path parameter does not reset the count.
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", request.url.path)
+        key = f"rate_limit:{client_ip}:{route_path}"
 
         try:
-            # Simple fixed window: increment and set expire if new
-            # This isn't perfect (edge cases at boundaries) but sufficient for Phase 1
-            async with redis.pipeline() as pipe:
-                pipe.incr(key)
-                pipe.expire(key, self.seconds)
-                results = await pipe.execute()
-
-            count = results[0]
+            # Fixed window: the expiry is set only when the window opens, so
+            # steady traffic cannot keep pushing it back.
+            count = await redis.incr(key)
+            if count == 1:
+                await redis.expire(key, self.seconds)
 
             if count > self.times:
                 raise HTTPException(
