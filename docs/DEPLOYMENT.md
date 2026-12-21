@@ -495,6 +495,24 @@ find $BACKUP_DIR -name "*.sql.gz" -mtime +7 -delete
 echo "Backup completed: $FILENAME.gz"
 ```
 
+**Production (Neon) restore:**
+
+Production runs on Neon project `app-idea-miner-v2` (`royal-snow-64619173`). Neon keeps
+point-in-time history for **6 hours** (`history_retention_seconds: 21600`). Anything older
+than that cannot be restored, so notice a bad write within 6 hours.
+
+1. Create a branch from the default branch at a time before the damage:
+   `neonctl branches create --project-id royal-snow-64619173 --name restore-<date> --parent <default-branch>@<RFC3339 time>`
+2. Check the branch: row counts in `raw_posts`, `idea_candidates`, `clusters`, and the
+   `alembic_version` head.
+3. To recover rows, copy them from the branch. To recover everything, use Neon's
+   restore on the default branch, which keeps a backup branch of the pre-restore state.
+4. Delete the drill or recovery branch when done.
+
+Drill log:
+- 2026-12-21: branch from 1 hour earlier, ready in under 10 seconds. Counts matched
+  production (1095 posts, 2068 ideas, 266 clusters, head `h6i7j8k9l0m1`). Branch deleted.
+
 ### Database Maintenance
 
 ```bash
