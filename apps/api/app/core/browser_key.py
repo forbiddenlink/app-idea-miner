@@ -59,7 +59,7 @@ class ServerSideApiKeyMiddleware:
             return
 
         key = settings.API_KEY
-        if not key or (settings.ENV == "production" and key == DEV_DEFAULT_KEY):
+        if not key or (settings.is_deployed and key == DEV_DEFAULT_KEY):
             body = json.dumps({"detail": "API key not configured on server"}).encode()
             await send(
                 {

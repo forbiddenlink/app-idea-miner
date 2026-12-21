@@ -44,6 +44,7 @@ def _app(monkeypatch):
         lambda: SimpleNamespace(
             API_KEY=SERVER_KEY,
             ENV="production",
+            is_deployed=True,
             CORS_ORIGINS=["https://app-idea-miner.vercel.app"],
         ),
     )

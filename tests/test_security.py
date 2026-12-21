@@ -387,3 +387,32 @@ async def test_rate_limiter_fail_open_allows_when_redis_unavailable():
             ) as ac:
                 response = await ac.get("/limited")
                 assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "platform_env",
+    [{"VERCEL_ENV": "production"}, {"RAILWAY_ENVIRONMENT": "production"}],
+)
+def test_hosted_platform_refuses_default_secrets_even_without_env_production(
+    platform_env,
+):
+    """A deploy that forgets ENV=production must still refuse default secrets."""
+    from apps.api.app.config import Settings
+
+    with patch.dict(os.environ, {"ENV": "development", **platform_env}):
+        with pytest.raises(ValueError, match="API_KEY"):
+            Settings(API_KEY="dev-api-key", SECRET_KEY="secure-secret-key-12345678")
+        with pytest.raises(ValueError, match="SECRET_KEY"):
+            Settings(
+                API_KEY="a-real-key-0123456789",
+                SECRET_KEY="development-secret-key-change-in-production",
+            )
+
+
+def test_local_development_without_platform_markers_allows_defaults():
+    from apps.api.app.config import Settings
+
+    with patch.dict(os.environ, {"ENV": "development"}, clear=False):
+        os.environ.pop("VERCEL_ENV", None)
+        os.environ.pop("RAILWAY_ENVIRONMENT", None)
+        assert Settings().API_KEY == "dev-api-key"

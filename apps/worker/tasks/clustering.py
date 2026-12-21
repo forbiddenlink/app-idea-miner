@@ -165,12 +165,13 @@ async def _run_clustering_async(
 
     async with AsyncSessionLocal() as session:
         try:
-            # Step 1: Delete existing clusters if requested
+            # Step 1: Delete existing clusters if requested. Not committed here:
+            # the delete and the rebuild land in the single commit at the end,
+            # so a failed or empty run rolls back and keeps the old clusters.
             if recreate_clusters:
                 logger.info("Deleting existing clusters...")
                 await session.execute(delete(ClusterMembership))
                 await session.execute(delete(Cluster))
-                await session.commit()
 
             # Step 2: Fetch valid ideas
             logger.info(f"Fetching ideas with quality >= {min_quality}...")

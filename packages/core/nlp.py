@@ -242,6 +242,9 @@ LLM_LABEL_TOP_CLUSTERS = 20
 # claude-haiku-5-5 often answers in 11-12 words (run 50695727783 rejected four
 # such labels); 14 keeps those and still drops a runaway sentence.
 _LLM_LABEL_MAX_WORDS = 14
+# Cluster.label is String(255); long words can pass the word cap and still
+# overflow it, which fails the whole clustering commit.
+_LLM_LABEL_MAX_CHARS = 120
 
 
 def label_cluster_llm(texts: list[str]) -> str | None:
@@ -287,7 +290,11 @@ Name the shared need as a product opportunity in 4 to 8 plain words, like "Bulk 
         )
         return None
     label = parsed.label.strip().strip('"').rstrip(".").strip()
-    if not label or len(label.split()) > _LLM_LABEL_MAX_WORDS:
+    if (
+        not label
+        or len(label.split()) > _LLM_LABEL_MAX_WORDS
+        or len(label) > _LLM_LABEL_MAX_CHARS
+    ):
         logger.warning(f"LLM cluster label rejected: {label!r}")
         return None
     return label

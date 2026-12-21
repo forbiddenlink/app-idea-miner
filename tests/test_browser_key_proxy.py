@@ -17,6 +17,7 @@ def _settings(api_key=SERVER_KEY, env="production"):
     return SimpleNamespace(
         API_KEY=api_key,
         ENV=env,
+        is_deployed=env == "production",
         CORS_ORIGINS=["https://app-idea-miner.vercel.app"],
     )
 

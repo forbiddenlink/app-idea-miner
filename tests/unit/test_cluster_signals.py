@@ -124,3 +124,67 @@ class TestReduceForDensity:
         engine = ClusterEngine()
         emb = np.random.default_rng(0).normal(size=(60, 384))
         assert engine._reduce_for_density(emb).shape == (60, engine.UMAP_COMPONENTS)
+
+
+class TestRebuildIsAtomic:
+    """A failed or empty rebuild must leave the previous clusters in place."""
+
+    @staticmethod
+    def _session(ideas):
+        from unittest.mock import AsyncMock, MagicMock
+
+        session = MagicMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = ideas
+        session.execute = AsyncMock(return_value=result)
+        session.commit = AsyncMock()
+        session.rollback = AsyncMock()
+        session.flush = AsyncMock()
+        return session
+
+    @staticmethod
+    def _run(monkeypatch, session):
+        import asyncio
+        from contextlib import asynccontextmanager
+
+        from apps.worker.tasks import clustering as task
+
+        @asynccontextmanager
+        async def fake_session_local():
+            yield session
+
+        monkeypatch.setattr(task, "AsyncSessionLocal", fake_session_local)
+        return asyncio.run(task._run_clustering_async(0.3, 3, True))
+
+    def test_failure_after_delete_commits_nothing(self, monkeypatch):
+        from types import SimpleNamespace
+
+        import pytest
+
+        from apps.worker.tasks import clustering as task
+
+        async def no_meta(session, ideas):
+            return {}
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("clustering blew up")
+
+        monkeypatch.setattr(task, "_load_post_meta", no_meta)
+        monkeypatch.setattr(task, "run_clustering_algorithm", boom)
+        session = self._session([SimpleNamespace(problem_statement="x")])
+
+        with pytest.raises(RuntimeError):
+            self._run(monkeypatch, session)
+        session.commit.assert_not_awaited()
+        session.rollback.assert_awaited()
+
+    def test_empty_fetch_keeps_old_clusters(self, monkeypatch):
+        session = self._session([])
+        assert self._run(monkeypatch, session)["clusters_created"] == 0
+        session.commit.assert_not_awaited()
+
+
+def test_llm_label_longer_than_the_column_is_rejected(monkeypatch):
+    """14 words of 30 chars passes the word cap but overflows String(255)."""
+    label = " ".join(["x" * 30] * 14)
+    assert TestLabelClusterLlmGate._call_with_label(monkeypatch, label) is None
