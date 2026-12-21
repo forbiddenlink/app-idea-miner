@@ -43,7 +43,7 @@ async def list_ideas(
     ),
     sort_by: str = Query("quality", pattern="^(quality|date|sentiment)$"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     List idea candidates with filtering and pagination.
@@ -125,7 +125,7 @@ async def list_ideas(
 @router.get("/{idea_id}", response_model=IdeaDetailResponse)
 async def get_idea(
     idea_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get a single idea by ID with full details.
@@ -195,7 +195,7 @@ async def get_similar_ideas(
     idea_id: UUID,
     limit: int = Query(10, ge=1, le=50),
     min_similarity: float = Query(0.7, ge=0.0, le=1.0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Find ideas similar to the given idea using vector similarity.
@@ -267,7 +267,7 @@ async def search_ideas(
     q: str = Query(..., min_length=2),
     limit: int = Query(DEFAULT_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Search ideas by keyword (case-insensitive).
@@ -322,7 +322,7 @@ async def search_ideas(
 
 @router.get("/stats/summary", response_model=IdeaStatsResponse)
 async def get_ideas_stats(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get statistics about idea candidates.

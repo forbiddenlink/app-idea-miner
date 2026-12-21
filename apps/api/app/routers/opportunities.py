@@ -36,7 +36,7 @@ async def list_opportunities(
     offset: int = Query(0, ge=0),
     min_score: int = Query(0, ge=0, le=100),
     sort_by: str = Query("score", pattern="^(score|demand|trend)$"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     List all clusters ranked by opportunity score.
@@ -64,7 +64,7 @@ async def list_opportunities(
 @router.get("/{cluster_id}", response_model=OpportunityDetailResponse)
 async def get_opportunity(
     cluster_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get detailed opportunity score for a specific cluster.

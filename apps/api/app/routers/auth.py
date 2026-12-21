@@ -74,7 +74,7 @@ class UserResponse(BaseModel):
 async def register(
     body: RegisterRequest,
     response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _: Annotated[None, Depends(RateLimiter(times=5, seconds=60))],
 ):
     """
@@ -103,7 +103,7 @@ async def register(
 async def login(
     body: LoginRequest,
     response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _: Annotated[None, Depends(RateLimiter(times=10, seconds=60))],
 ):
     """
@@ -142,7 +142,7 @@ async def logout(response: Response) -> None:
 @router.get("/me", response_model=UserResponse)
 async def me(
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Return the currently authenticated user."""
     user = await db.scalar(select(User).where(User.id == user_id))
