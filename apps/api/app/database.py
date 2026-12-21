@@ -14,9 +14,27 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.pool import NullPool
 
+from packages.core.db_url import _normalize_for_asyncpg
+
+
+def _api_database_url(raw: str) -> tuple[str, dict]:
+    """Accept a standard libpq/Neon URL and always run it on asyncpg.
+
+    A plain `postgresql://` URL makes SQLAlchemy load psycopg, which the Vercel
+    bundle does not install, and libpq query params break asyncpg.
+    """
+    url, connect_args = _normalize_for_asyncpg(raw)
+    scheme, sep, rest = url.partition("://")
+    if sep and scheme in ("postgres", "postgresql"):
+        url = f"postgresql+asyncpg://{rest}"
+    return url, connect_args
+
+
 # Database URL with asyncpg driver (8x faster than psycopg2)
-DATABASE_URL = os.getenv(
-    "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/appideas"
+DATABASE_URL, DATABASE_CONNECT_ARGS = _api_database_url(
+    os.getenv(
+        "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/appideas"
+    )
 )
 
 IS_SERVERLESS = os.getenv("VERCEL", "") == "1"
@@ -42,6 +60,7 @@ def get_engine():
                 DATABASE_URL,
                 poolclass=NullPool,
                 echo=False,
+                connect_args=DATABASE_CONNECT_ARGS,
             )
         else:
             # Docker/local: use connection pool for performance
@@ -52,6 +71,7 @@ def get_engine():
                 pool_recycle=1800,
                 pool_pre_ping=True,
                 echo=False,
+                connect_args=DATABASE_CONNECT_ARGS,
             )
     return _engine
 
