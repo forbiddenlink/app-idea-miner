@@ -3,6 +3,7 @@ Configuration management using Pydantic Settings.
 Loads environment variables and provides type-safe configuration.
 """
 
+import os
 from functools import lru_cache
 
 from pydantic import model_validator
@@ -63,8 +64,17 @@ class Settings(BaseSettings):
 
     @property
     def is_deployed(self) -> bool:
-        """True when running where default secrets must be refused."""
-        return self.ENV == "production"
+        """True when running where default secrets must be refused.
+
+        ENV alone is not enough: a hosted deploy that forgets ENV=production
+        would otherwise boot with the public default keys. The platform's own
+        marker variables catch that case.
+        """
+        return (
+            self.ENV == "production"
+            or os.getenv("VERCEL_ENV") == "production"
+            or os.getenv("RAILWAY_ENVIRONMENT") == "production"
+        )
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
