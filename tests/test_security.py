@@ -63,46 +63,105 @@ async def test_auth_valid_key():
     assert response.json() == {"message": "You are authenticated"}
 
 
+class FakeRedis:
+    """Counts INCR and records EXPIRE calls, with time advanced by hand."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.values: dict[str, int] = {}
+        self.expiry: dict[str, float] = {}
+        self.expire_calls = 0
+
+    def _evict(self, key):
+        if key in self.expiry and self.now >= self.expiry[key]:
+            self.values.pop(key, None)
+            self.expiry.pop(key, None)
+
+    async def incr(self, key):
+        self._evict(key)
+        self.values[key] = self.values.get(key, 0) + 1
+        return self.values[key]
+
+    async def expire(self, key, seconds, nx=False):
+        self.expire_calls += 1
+        if nx and key in self.expiry:
+            return False
+        self.expiry[key] = self.now + seconds
+        return True
+
+
+@app.get("/limited/{item_id}", dependencies=[Depends(RateLimiter(times=2, seconds=10))])
+async def limited_item(item_id: str):
+    return {"item": item_id}
+
+
+async def _get(path, headers=None):
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        return await ac.get(path, headers=headers or {})
+
+
 @pytest.mark.asyncio
-async def test_rate_limit():
-    # Note: This test requires a running Redis. If Redis is not available,
-    # the RateLimiter is designed to fail open (warning log), so this might pass/fail depending on env.
-    # ideally we would mock get_redis_client.
+async def test_rate_limit_blocks_after_limit_and_resets_after_window():
+    fake = FakeRedis()
+    with patch("apps.api.app.core.rate_limit.get_redis_client", return_value=fake):
+        assert (await _get("/limited")).status_code == 200
+        assert (await _get("/limited")).status_code == 200
+        blocked = await _get("/limited")
+        assert blocked.status_code == 429
+        assert "Rate limit exceeded" in blocked.json()["detail"]
+        fake.now += 1.5
+        assert (await _get("/limited")).status_code == 200
 
-    from unittest.mock import AsyncMock, MagicMock, patch
 
-    # Mock Redis pipeline to simulate counting
-    mock_pipeline = AsyncMock()
-    mock_pipeline.__aenter__.return_value = mock_pipeline
-    mock_pipeline.__aexit__.return_value = None
-    mock_pipeline.incr = MagicMock()
-    mock_pipeline.expire = MagicMock()
+@pytest.mark.asyncio
+async def test_rate_limit_window_does_not_slide_on_each_request():
+    """EXPIRE is set once per window, so steady traffic cannot keep it open."""
+    fake = FakeRedis()
+    with patch("apps.api.app.core.rate_limit.get_redis_client", return_value=fake):
+        await _get("/limited")
+        first_expiry = dict(fake.expiry)
+        for _ in range(2):
+            fake.now += 0.3
+            await _get("/limited")
+    assert fake.expiry == first_expiry
 
-    # helper to return the pipeline
-    mock_redis = MagicMock()
-    mock_redis.pipeline.return_value = mock_pipeline
 
-    # First 2 requests: count is 1, then 2 (allowed)
-    # 3rd request: count is 3 (blocked)
+@pytest.mark.asyncio
+async def test_rate_limit_key_without_ttl_heals_instead_of_locking_out():
+    fake = FakeRedis()
+    with patch("apps.api.app.core.rate_limit.get_redis_client", return_value=fake):
+        await _get("/limited")
+        fake.expiry.clear()  # as if the process died between INCR and EXPIRE
+        await _get("/limited")
+    assert fake.expiry, "the next request must restore an expiry"
 
-    with patch(
-        "apps.api.app.core.rate_limit.get_redis_client", return_value=mock_redis
-    ):
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as ac:
-            mock_pipeline.execute.return_value = [1]  # 1st request
-            response = await ac.get("/limited")
-            assert response.status_code == 200
 
-            mock_pipeline.execute.return_value = [2]  # 2nd request
-            response = await ac.get("/limited")
-            assert response.status_code == 200
+@pytest.mark.asyncio
+async def test_rate_limit_buckets_by_route_template_not_concrete_path():
+    """Varying a path parameter must not open a fresh bucket each time."""
+    fake = FakeRedis()
+    with patch("apps.api.app.core.rate_limit.get_redis_client", return_value=fake):
+        codes = [(await _get(f"/limited/{i}")).status_code for i in range(3)]
+    assert codes == [200, 200, 429]
 
-            mock_pipeline.execute.return_value = [3]  # 3rd request (exceeds 2)
-            response = await ac.get("/limited")
-            assert response.status_code == 429
-            assert "Rate limit exceeded" in response.json()["detail"]
+
+@pytest.mark.asyncio
+async def test_rate_limit_ignores_client_chosen_forwarded_for():
+    """A client prepending fake IPs to X-Forwarded-For stays in one bucket."""
+    fake = FakeRedis()
+    with patch("apps.api.app.core.rate_limit.get_redis_client", return_value=fake):
+        codes = [
+            (
+                await _get(
+                    "/limited",
+                    headers={"X-Forwarded-For": f"10.9.9.{i}, 198.51.100.7"},
+                )
+            ).status_code
+            for i in range(3)
+        ]
+    assert codes == [200, 200, 429]
 
 
 # Tests for timing-safe API key comparison
@@ -216,8 +275,44 @@ def test_get_client_ip_from_x_forwarded_for():
     with patch("apps.api.app.core.rate_limit.get_settings") as mock_settings:
         mock_settings.return_value.TRUST_PROXY_HEADERS = True
         ip = get_client_ip(mock_request)
-        # Should return the leftmost (original client) IP
-        assert ip == "203.0.113.195"
+        # The rightmost entry is the one our own proxy appended; entries to
+        # its left are whatever the client sent and can be forged.
+        assert ip == "150.172.238.178"
+
+
+def test_get_client_ip_ignores_vercel_header_off_vercel(monkeypatch):
+    monkeypatch.delenv("VERCEL", raising=False)
+    mock_request = MagicMock(spec=Request)
+    mock_request.headers = {"x-vercel-forwarded-for": "198.51.100.9"}
+    mock_request.client.host = "10.0.0.1"
+
+    with patch("apps.api.app.core.rate_limit.get_settings") as mock_settings:
+        mock_settings.return_value.TRUST_PROXY_HEADERS = True
+        assert get_client_ip(mock_request) == "10.0.0.1"
+
+
+def test_get_client_ip_rejects_non_ip_forwarded_value():
+    mock_request = MagicMock(spec=Request)
+    mock_request.headers = {"X-Forwarded-For": "1.2.3.4, not-an-ip"}
+    mock_request.client.host = "10.0.0.1"
+
+    with patch("apps.api.app.core.rate_limit.get_settings") as mock_settings:
+        mock_settings.return_value.TRUST_PROXY_HEADERS = True
+        assert get_client_ip(mock_request) == "10.0.0.1"
+
+
+def test_get_client_ip_prefers_vercel_header(monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    mock_request = MagicMock(spec=Request)
+    mock_request.headers = {
+        "x-vercel-forwarded-for": "198.51.100.9",
+        "X-Forwarded-For": "6.6.6.6, 203.0.113.1",
+    }
+    mock_request.client.host = "10.0.0.1"
+
+    with patch("apps.api.app.core.rate_limit.get_settings") as mock_settings:
+        mock_settings.return_value.TRUST_PROXY_HEADERS = True
+        assert get_client_ip(mock_request) == "198.51.100.9"
 
 
 def test_get_client_ip_from_x_real_ip():

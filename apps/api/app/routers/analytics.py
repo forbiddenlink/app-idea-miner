@@ -47,7 +47,7 @@ def _parse_iso_datetime(value: str, field_name: str) -> datetime:
 
 @router.get("/summary", response_model=AnalyticsSummaryResponse)
 @cached_route("analytics:summary", ttl=300)  # Cache for 5 minutes
-async def get_analytics_summary(db: AsyncSession = Depends(get_db)):
+async def get_analytics_summary(db: AsyncSession = Depends(get_db, scope="function")):
     """
     Get dashboard summary statistics.
 
@@ -169,7 +169,7 @@ async def get_analytics_trends(
         None, description="Start date (ISO 8601) or relative like -30d"
     ),
     end_date: str | None = Query(None, description="End date (ISO 8601) or 'now'"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get time-series trend data for charts.
@@ -302,7 +302,7 @@ async def get_analytics_trends(
 
 @router.get("/domains", response_model=DomainsResponse)
 @cached_route("analytics:domains", ttl=300)
-async def get_analytics_domains(db: AsyncSession = Depends(get_db)):
+async def get_analytics_domains(db: AsyncSession = Depends(get_db, scope="function")):
     """
     Get domain/category breakdown statistics.
 

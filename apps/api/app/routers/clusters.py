@@ -52,7 +52,7 @@ async def list_clusters(
     q: str | None = Query(
         None, min_length=1, description="Search by label/description/keywords"
     ),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     List all clusters with pagination and sorting.
@@ -104,7 +104,7 @@ async def get_trending_clusters(
     min_trend_score: float = Query(
         0.5, ge=0.0, le=1.0, description="Minimum trend score"
     ),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get currently trending clusters (high recent growth).
@@ -136,7 +136,7 @@ async def get_trending_clusters(
 
 @router.get("/tree", response_model=TopicTreeResponse)
 async def get_topic_tree(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get full hierarchical topic tree.
@@ -157,7 +157,7 @@ async def get_cluster(
     cluster_id: UUID,
     include_evidence: bool = Query(True, description="Include representative ideas"),
     evidence_limit: int = Query(5, ge=1, le=20, description="Number of evidence items"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get detailed information about a specific cluster.
@@ -183,7 +183,7 @@ async def get_cluster(
 async def get_similar_clusters(
     cluster_id: UUID,
     limit: int = Query(5, ge=1, le=20, description="Number of similar clusters"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Find clusters similar to the given cluster.
@@ -206,7 +206,7 @@ async def get_similar_clusters(
 @router.get("/{cluster_id}/hierarchy", response_model=ClusterHierarchyResponse)
 async def get_cluster_hierarchy(
     cluster_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get hierarchical subtopics for a cluster.

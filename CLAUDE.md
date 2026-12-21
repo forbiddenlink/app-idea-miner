@@ -85,6 +85,7 @@ Used in source but missing from `.env.example`: `ANTHROPIC_API_KEY`, `REDDIT_CLI
 
 ## Gotchas
 
-- Root has both `pyproject.toml`/`uv.lock` and a `requirements.txt`; verify which one a given
-  deploy target (Railway vs Vercel serverless) actually installs from before editing deps.
+- Two Python dep lists: `uv.lock` (Docker, Railway, CI, local) and the slim
+  `api/requirements.txt` that `@vercel/python` installs for the `api/index.py` lambda. A new
+  import reachable from `apps.api.app.main` must go in both, or the Vercel API boot-crashes.
 - `pyproject.toml` author email is a placeholder (`elizabeth@example.com`), not a real contact.

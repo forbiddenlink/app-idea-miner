@@ -33,7 +33,7 @@ router = APIRouter(
 @router.get("", response_model=SavedSearchListResponse)
 async def list_saved_searches(
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
@@ -51,7 +51,7 @@ async def list_saved_searches(
 async def create_saved_search(
     payload: SavedSearchCreateRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     service = SavedSearchService(db)
     saved_search = await service.create_saved_search(
@@ -79,7 +79,7 @@ async def update_saved_search(
     saved_search_id: UUID,
     payload: SavedSearchUpdateRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     service = SavedSearchService(db)
     saved_search = await service.update_saved_search(
@@ -109,7 +109,7 @@ async def update_saved_search(
 async def delete_saved_search(
     saved_search_id: UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     service = SavedSearchService(db)
     removed = await service.delete_saved_search(

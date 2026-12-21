@@ -8,17 +8,26 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 # Import all models to ensure they're registered with Base
+from packages.core.db_url import _normalize_for_asyncpg
 from packages.core.models import Base
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
 
-# Override sqlalchemy.url with environment variable
-database_url = os.getenv(
-    "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@postgres:5432/appideas"
+# Override sqlalchemy.url with environment variable, normalised the same way
+# the app does it so a Neon URL (postgresql://...?sslmode=require) works here.
+database_url, connect_args = _normalize_for_asyncpg(
+    os.getenv(
+        "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@postgres:5432/appideas"
+    )
 )
-config.set_main_option("sqlalchemy.url", database_url)
+# Online migrations run on the async engine, so the driver must be asyncpg.
+for sync_scheme in ("postgresql://", "postgres://"):
+    if database_url.startswith(sync_scheme):
+        database_url = "postgresql+asyncpg://" + database_url[len(sync_scheme) :]
+# configparser treats % as interpolation; URL-encoded passwords contain it.
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -75,6 +84,7 @@ async def run_async_migrations() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:

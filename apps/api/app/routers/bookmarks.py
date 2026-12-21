@@ -30,7 +30,7 @@ router = APIRouter(
 @router.get("", response_model=BookmarkListResponse)
 async def list_bookmarks(
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     item_type: Annotated[str | None, Query(pattern="^(cluster|idea)$")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -56,7 +56,7 @@ async def list_bookmarks(
 async def create_bookmark(
     payload: BookmarkCreateRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     service = BookmarkService(db)
     try:
@@ -83,7 +83,7 @@ async def delete_bookmark(
     item_type: str,
     item_id: UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     if item_type not in {"cluster", "idea"}:
         raise HTTPException(status_code=400, detail="Invalid item_type")
@@ -103,7 +103,7 @@ async def delete_bookmark(
 @router.delete("", response_model=BookmarkClearResponse)
 async def clear_bookmarks(
     user_id: Annotated[str, Depends(get_current_user_id)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     item_type: Annotated[str | None, Query(pattern="^(cluster|idea)$")] = None,
 ):
     service = BookmarkService(db)

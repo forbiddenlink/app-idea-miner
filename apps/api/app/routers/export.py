@@ -168,7 +168,7 @@ async def export_data(
     format: Annotated[
         str, Query(description="Export format", pattern="^(csv|json)$")
     ] = "json",
-    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")] = ...,
 ):
     """
     Export clusters, ideas, or posts as CSV or JSON file download.

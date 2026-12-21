@@ -81,7 +81,7 @@ async def get_db() -> AsyncSession:
 
     Usage in FastAPI route:
         @app.get("/items")
-        async def get_items(db: AsyncSession = Depends(get_db)):
+        async def get_items(db: AsyncSession = Depends(get_db, scope="function")):
             ...
 
     Yields:

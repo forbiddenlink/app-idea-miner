@@ -19,7 +19,7 @@ POST = "I really wish there was an app that tracked my houseplant watering sched
 def llm_env(monkeypatch):
     monkeypatch.setenv("USE_LLM_EXTRACTION", "true")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    nlp.reset_llm_call_count()
+    monkeypatch.setattr(nlp, "_llm_call_count", 0)
 
 
 def _mock_client(parsed_output, stop_reason="end_turn"):
@@ -125,6 +125,62 @@ class TestExtractIdeasLlm:
         with patch("anthropic.Anthropic", return_value=_mock_client(_ideas())):
             extract_ideas_llm(POST)
         assert nlp._llm_call_count == 1
+
+
+class TestLlmSpendCap:
+    def test_refuses_past_the_ceiling_without_calling_the_api(self, monkeypatch):
+        monkeypatch.setattr(nlp, "_llm_call_count", nlp._LLM_MAX_CALLS_PER_DAY)
+        client = _mock_client(_ideas())
+        with patch("anthropic.Anthropic", return_value=client):
+            assert extract_ideas_llm(POST) == []
+            assert nlp.label_cluster_llm(["need a plant tracker"]) is None
+        client.messages.parse.assert_not_called()
+
+    def test_cluster_labels_count_against_the_same_cap(self):
+        client = MagicMock()
+        client.messages.parse.return_value = SimpleNamespace(
+            parsed_output=nlp.LLMClusterLabel(label="Plant watering tracker"),
+            stop_reason="end_turn",
+        )
+        with patch("anthropic.Anthropic", return_value=client):
+            nlp.label_cluster_llm(["need a plant tracker"])
+        assert nlp._llm_call_count == 1
+
+    def test_failed_calls_still_count(self):
+        client = MagicMock()
+        client.messages.parse.side_effect = RuntimeError("boom")
+        with patch("anthropic.Anthropic", return_value=client):
+            extract_ideas_llm(POST)
+        assert nlp._llm_call_count == 1
+
+    def test_budget_resets_only_when_the_utc_day_changes(self, monkeypatch):
+        monkeypatch.setattr(nlp, "_llm_call_count", nlp._LLM_MAX_CALLS_PER_DAY)
+        monkeypatch.setattr(nlp, "_llm_budget_day", nlp._utc_today())
+        assert nlp._take_llm_call() is False
+        monkeypatch.setattr(nlp, "_llm_budget_day", "1999-01-01")
+        assert nlp._take_llm_call() is True
+        assert nlp._llm_call_count == 1
+
+
+def test_processing_run_does_not_reset_the_llm_budget():
+    """Each /jobs/process run used to reset the cap, so it bounded nothing."""
+    import inspect
+
+    from apps.worker.tasks import processing
+
+    assert "reset_llm_call_count" not in inspect.getsource(processing)
+
+
+def test_mine_workflow_runs_queue_instead_of_overlapping():
+    from pathlib import Path
+
+    import yaml
+
+    wf = yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / ".github/workflows/mine.yml").read_text()
+    )
+    assert wf["concurrency"]["group"]
+    assert wf["concurrency"]["cancel-in-progress"] is False
 
 
 def test_quote_match_ignores_trailing_punctuation_and_curly_apostrophes():

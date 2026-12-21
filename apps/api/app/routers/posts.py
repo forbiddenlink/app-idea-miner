@@ -28,7 +28,9 @@ router = APIRouter(
 )
 
 
-def get_post_service(db: AsyncSession = Depends(get_db)) -> PostService:
+def get_post_service(
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> PostService:
     return PostService(db)
 
 

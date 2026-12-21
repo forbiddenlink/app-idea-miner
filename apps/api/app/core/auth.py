@@ -234,7 +234,7 @@ def verify_csrf_token(request: Request) -> None:
 
 async def require_operator(
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """
     FastAPI dependency for operator-only writes (seeding, pipeline jobs).
