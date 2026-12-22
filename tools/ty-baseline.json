@@ -1,0 +1,16 @@
+{
+  "deprecated": 1,
+  "invalid-argument-type": 25,
+  "invalid-assignment": 12,
+  "invalid-await": 1,
+  "invalid-context-manager": 15,
+  "invalid-explicit-return": 1,
+  "invalid-generator-return-type": 1,
+  "invalid-parameter-default": 1,
+  "missing-attribute": 8,
+  "missing-union-attribute": 10,
+  "no-matching-overload": 5,
+  "not-iterable": 4,
+  "not-subscriptable": 8,
+  "possibly-missing-submodule": 2
+}

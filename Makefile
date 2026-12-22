@@ -1,4 +1,4 @@
-.PHONY: help dev down logs logs-api logs-worker logs-web migrate migration db-reset db-shell seed ingest cluster check test test-coverage test-file lint format typecheck-baseline security python-security web-security web-test web-build shell-api shell-worker stats backup clean clean-data
+.PHONY: help dev down logs logs-api logs-worker logs-web migrate migration db-reset db-shell seed ingest cluster check test test-coverage test-file lint format typecheck-baseline typecheck security python-security web-security web-test web-build shell-api shell-worker stats backup clean clean-data
 
 help: ## Show this help message
 	@echo "App-Idea Miner - Development Commands"
@@ -84,6 +84,9 @@ format: ## Format code with Ruff
 
 typecheck-baseline: ## Run Python typecheck baseline (currently advisory)
 	uv run mypy apps packages
+
+typecheck: ## Run ty; fails if any rule's diagnostic count rises above tools/ty-baseline.json
+	uv run python scripts/ty_ratchet.py
 
 security: python-security web-security ## Run Python audit plus high-severity web audit
 

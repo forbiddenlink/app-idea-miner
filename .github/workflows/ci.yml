@@ -49,6 +49,9 @@ jobs:
       - name: Check formatting with Ruff
         run: uv run ruff format --check .
 
+      - name: Type check with ty (ratchet)
+        run: uv run python scripts/ty_ratchet.py
+
       - name: Migration Smoke Check
         env:
           PGPASSWORD: postgres
