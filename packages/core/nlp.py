@@ -3,9 +3,11 @@ Natural Language Processing utilities for App-Idea Miner.
 Handles text extraction, sentiment analysis, quality scoring, and embedding generation.
 """
 
+import json
 import logging
 import os
 import re
+import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal, TypedDict
 
@@ -104,6 +106,51 @@ def _quote_in_text(quote: str, text: str) -> bool:
     """
     needle = _normalize_for_match(quote).rstrip(" .,;:!?\u2026")
     return bool(needle) and needle in _normalize_for_match(text)
+
+
+def _write_llm_trace(text: str, response: Any, parsed: Any, kept: list[dict]) -> None:
+    """Append one extraction to LLM_TRACE_FILE as JSON Lines, for hand review.
+
+    Off unless LLM_TRACE_FILE is set. The row holds the post text, so point it at a
+    local file only. Dropped ideas are kept beside the kept ones, because the quote
+    and confidence filters are part of what a reviewer judges.
+    """
+    path = os.getenv("LLM_TRACE_FILE")
+    if not path:
+        return
+    ideas = [i.model_dump() for i in parsed.ideas] if parsed is not None else []
+    kept_quotes = {k["evidence_quote"] for k in kept}
+    usage = getattr(response, "usage", None)
+    row = {
+        "id": uuid.uuid4().hex[:12],
+        "input": text,
+        "output": {
+            "kept": [{k: v for k, v in i.items() if k != "source"} for i in kept],
+            "dropped": [
+                {
+                    **i,
+                    "why": "confidence below 0.5"
+                    if i["confidence"] < 0.5
+                    else "quote not found in post",
+                }
+                for i in ideas
+                if i["evidence_quote"] not in kept_quotes
+            ],
+        },
+        "metadata": {
+            "function": "extract_ideas_llm",
+            "model": "claude-haiku-5-5",
+            "stop_reason": getattr(response, "stop_reason", None),
+            "input_tokens": getattr(usage, "input_tokens", None),
+            "output_tokens": getattr(usage, "output_tokens", None),
+            "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+        },
+    }
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as e:
+        logger.warning(f"Could not write LLM trace: {e}")
 
 
 class LLMIdeas(BaseModel):
@@ -211,6 +258,7 @@ Only include items where confidence >= 0.5.""",
 
         parsed = response.parsed_output
         if parsed is None:
+            _write_llm_trace(text, response, None, [])
             logger.warning(
                 f"LLM extraction returned no parsed output (stop_reason={response.stop_reason})"
             )
@@ -222,6 +270,7 @@ Only include items where confidence >= 0.5.""",
             for idea in confident
             if _quote_in_text(idea.evidence_quote, text)
         ]
+        _write_llm_trace(text, response, parsed, valid_ideas)
         unquoted = len(confident) - len(valid_ideas)
         if unquoted:
             logger.info(f"LLM quote check dropped {unquoted} of {len(confident)} ideas")

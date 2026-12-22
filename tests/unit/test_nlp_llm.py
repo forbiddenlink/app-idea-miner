@@ -203,3 +203,57 @@ def test_quote_match_ignores_trailing_punctuation_and_curly_apostrophes():
     assert _quote_in_text("so plants keep dying!", post)
     assert not _quote_in_text("I can't find a budgeting app.", post)
     assert not _quote_in_text(" ... ", post)
+
+
+def test_trace_file_records_kept_and_dropped_ideas(tmp_path, monkeypatch):
+    import json
+
+    trace = tmp_path / "traces.jsonl"
+    monkeypatch.setenv("LLM_TRACE_FILE", str(trace))
+    parsed = _ideas(
+        {
+            "problem_statement": "Track plant watering",
+            "target_user": "plant owners",
+            "urgency": "high",
+            "confidence": 0.9,
+            "evidence_quote": "tracked my houseplant watering schedule",
+        },
+        {
+            "problem_statement": "Invented need",
+            "target_user": "gardeners",
+            "urgency": "low",
+            "confidence": 0.8,
+            "evidence_quote": "words the post never says",
+        },
+        {
+            "problem_statement": "Weak guess",
+            "target_user": "anyone",
+            "urgency": "low",
+            "confidence": 0.2,
+            "evidence_quote": "an app",
+        },
+    )
+    with patch("anthropic.Anthropic", return_value=_mock_client(parsed)):
+        kept = extract_ideas_llm(POST)
+
+    rows = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["input"] == POST
+    assert [i["problem_statement"] for i in row["output"]["kept"]] == [
+        "Track plant watering"
+    ]
+    assert {i["problem_statement"]: i["why"] for i in row["output"]["dropped"]} == {
+        "Invented need": "quote not found in post",
+        "Weak guess": "confidence below 0.5",
+    }
+    assert row["metadata"]["function"] == "extract_ideas_llm"
+    assert len(kept) == 1
+
+
+def test_no_trace_file_without_env(tmp_path, monkeypatch):
+    monkeypatch.delenv("LLM_TRACE_FILE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    with patch("anthropic.Anthropic", return_value=_mock_client(_ideas())):
+        extract_ideas_llm(POST)
+    assert list(tmp_path.iterdir()) == []
