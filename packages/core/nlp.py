@@ -278,6 +278,8 @@ def label_cluster_llm(texts: list[str]) -> str | None:
         response = Anthropic(api_key=api_key).messages.parse(
             model="claude-haiku-5-5",
             max_tokens=100,
+            # Haiku 5.5 thinks by default, which would use up this small budget.
+            thinking={"type": "disabled"},
             output_format=LLMClusterLabel,
             messages=[
                 {
@@ -295,7 +297,7 @@ Name the shared need as a product opportunity in 4 to 8 plain words, like "Bulk 
         return None
 
     parsed = response.parsed_output
-    if parsed is None:
+    if parsed is None or response.stop_reason == "max_tokens":
         logger.warning(
             f"LLM cluster label unparsed (stop_reason={response.stop_reason})"
         )

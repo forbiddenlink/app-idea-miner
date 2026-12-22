@@ -146,6 +146,18 @@ class TestLlmSpendCap:
             nlp.label_cluster_llm(["need a plant tracker"])
         assert nlp._llm_call_count == 1
 
+    def test_cluster_label_disables_thinking_and_drops_clipped_replies(self):
+        client = MagicMock()
+        client.messages.parse.return_value = SimpleNamespace(
+            parsed_output=nlp.LLMClusterLabel(label="Plant watering"),
+            stop_reason="max_tokens",
+        )
+        with patch("anthropic.Anthropic", return_value=client):
+            assert nlp.label_cluster_llm(["need a plant tracker"]) is None
+        assert client.messages.parse.call_args.kwargs["thinking"] == {
+            "type": "disabled"
+        }
+
     def test_failed_calls_still_count(self):
         client = MagicMock()
         client.messages.parse.side_effect = RuntimeError("boom")
