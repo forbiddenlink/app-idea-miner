@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -42,10 +42,10 @@ describe("vercel.json", () => {
   };
   const staticRoute = vercel.routes.find((r) => r.src?.includes("favicon"));
 
-  it("serves robots.txt and sitemap.xml as static files, not the SPA 404", () => {
+  it("serves every file in public/ as a static file, not the SPA 404", () => {
     expect(staticRoute).toBeDefined();
     const re = new RegExp(`^${staticRoute?.src}$`);
-    expect(re.test("/robots.txt")).toBe(true);
-    expect(re.test("/sitemap.xml")).toBe(true);
+    const unserved = readdirSync(path.resolve(webRoot, "public")).filter((f) => !re.test(`/${f}`));
+    expect(unserved).toEqual([]);
   });
 });
