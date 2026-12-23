@@ -11,6 +11,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { ToastProvider } from "@/contexts/ToastContext";
 import { KeyboardShortcutsDialog } from "@/hooks/useKeyboard";
 import { useKeyboardShortcuts as useAppKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useRouteMeta } from "@/hooks/useRouteMeta";
 import {
   Analytics,
   ClusterDetail,
@@ -59,6 +60,7 @@ function NotFound() {
 
 function App() {
   useAppKeyboardShortcuts();
+  useRouteMeta();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
