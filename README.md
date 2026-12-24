@@ -45,7 +45,7 @@ Working MVP. Each area below exists in the code; see `docs/NEXT_STEPS.md` for op
 
 - **Authentication:** JWT login with email normalization and rate-limited endpoints
 - **Bookmarks:** Authenticated, user-owned bookmarks persisted to the database
-- **Saved Searches:** Save filter combinations with optional daily/weekly alert digests
+- **Saved Searches:** Save filter combinations, with optional webhook alerts through the API
 - **Command Palette:** `Cmd+K` universal search across pages, clusters, and ideas
 - **Context Menus:** Right-click on cards for copy, share, and export actions
 - **Advanced Filtering:** Sort by size, quality, sentiment, or trend
