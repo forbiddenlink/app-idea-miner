@@ -228,7 +228,7 @@ def extract_ideas_llm(text: str) -> list[dict]:
 
         response = client.messages.parse(
             model="claude-haiku-5-5",
-            max_tokens=1024,
+            max_tokens=2048,
             output_format=LLMIdeas,
             messages=[
                 {
