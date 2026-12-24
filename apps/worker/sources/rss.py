@@ -14,11 +14,19 @@ logger = logging.getLogger(__name__)
 # Timeout for RSS feed fetching (seconds)
 RSS_FETCH_TIMEOUT = 30
 
+# Forums where people who run a store or a server describe what they are missing.
+DEFAULT_RSS_FEEDS = [
+    "https://community.shopify.com/c/shopify-apps/186.rss",
+    "https://community.shopify.com/c/shopify-discussion/95.rss",
+    "https://lemmy.world/feeds/c/selfhosted.xml?sort=New",
+]
+
 
 class RSSSource(BaseSource):
     """
     Fetches posts from configured RSS feeds.
-    Reads RSS_FEEDS environment variable (comma-separated URLs).
+    Reads RSS_FEEDS environment variable (comma-separated URLs), or DEFAULT_RSS_FEEDS
+    when it is unset or blank.
     """
 
     def _extract_source_from_feed_url(self, feed_url: str) -> str:
@@ -32,8 +40,11 @@ class RSSSource(BaseSource):
             return "rss_feed"
 
     async def fetch(self) -> list[RawPost]:
-        rss_feeds_str = os.getenv("RSS_FEEDS", "https://hnrss.org/newest")
-        rss_feeds = [feed.strip() for feed in rss_feeds_str.split(",") if feed.strip()]
+        # A missing GitHub Actions secret arrives as "", so a getenv default never applies.
+        configured = os.getenv("RSS_FEEDS", "")
+        rss_feeds = [
+            feed.strip() for feed in configured.split(",") if feed.strip()
+        ] or DEFAULT_RSS_FEEDS
 
         fetched_posts = []
 
