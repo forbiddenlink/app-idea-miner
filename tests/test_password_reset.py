@@ -511,6 +511,8 @@ def test_email_structure(email):
     assert "prefers-color-scheme: dark" in email.html
     assert "<img" not in email.html
     assert "\u2014" not in unescape(email.html) + email.text
+    # Invisible filler after the preheader reads as hidden text to spam filters.
+    assert not re.search("[\u034f\u2007\u200b-\u200d]", unescape(email.html))
 
 
 def test_reset_email_says_when_it_expires_and_what_to_do_if_unexpected():

@@ -61,7 +61,7 @@ def _render(
 </style>
 </head>
 <body class="bg" style="margin:0;padding:0;background-color:#f6f3f7;font-family:{FONT};">
-<div style="display:none;max-height:0;overflow:hidden;">{escape(preheader)}{"&#8199;&#847;" * 60}</div>
+<div style="display:none;max-height:0;overflow:hidden;">{escape(preheader)}</div>
 <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f6f3f7" style="background-color:#f6f3f7;">
 <tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:{FONT};">
