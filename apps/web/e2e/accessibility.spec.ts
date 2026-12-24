@@ -28,6 +28,8 @@ const ROUTES = [
   "/saved",
   "/settings",
   "/login",
+  "/forgot-password",
+  "/reset-password",
 ];
 
 interface AxeNode {

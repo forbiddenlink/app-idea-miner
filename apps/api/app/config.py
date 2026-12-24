@@ -128,6 +128,13 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
+    # Transactional email (Resend). With no key, nothing is sent and each
+    # attempt logs an error.
+    RESEND_API_KEY: str = ""
+    EMAIL_FROM: str = "App-Idea Miner <app-idea-miner@elizabethannstein.com>"
+    # Links in emails are built from this, never from the request's Host header.
+    APP_BASE_URL: str = "https://app-idea-miner.vercel.app"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
