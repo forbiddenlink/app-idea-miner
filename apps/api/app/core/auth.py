@@ -264,8 +264,8 @@ async def _get_session_user(
     this repo's own test suite).
 
     Raises:
-        HTTPException 401 if the token is missing or invalid, or was issued
-        before the user's password last changed
+        HTTPException 401 if the token is missing or invalid, was issued before
+        the user's password last changed, or belongs to a deactivated account
     """
     token = request.cookies.get(ACCESS_TOKEN_COOKIE_NAME)
     if token is None and credentials is not None:
@@ -282,8 +282,12 @@ async def _get_session_user(
     user = None
     if user_id is not None and fingerprint is not None:
         user = await db.scalar(select(User).where(User.id == user_id))
-    if user is None or not hmac.compare_digest(
-        password_fingerprint(str(user.hashed_password)), str(fingerprint)
+    if (
+        user is None
+        or not user.is_active
+        or not hmac.compare_digest(
+            password_fingerprint(str(user.hashed_password)), str(fingerprint)
+        )
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -356,5 +360,5 @@ async def require_operator(
     except HTTPException:
         raise forbidden from None
 
-    if not user.is_active or not user.is_admin:
+    if not user.is_admin:
         raise forbidden

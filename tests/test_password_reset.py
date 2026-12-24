@@ -390,6 +390,17 @@ async def test_reset_ends_open_sessions(client, db_session, resend):
 
 @pytest.mark.asyncio
 @pytest.mark.requires_db
+async def test_deactivated_account_loses_its_session(client, db_session):
+    user = await _add_user(db_session, "deactivated@example.com", active=False)
+    session = create_session_token(str(user.id), str(user.hashed_password))
+    me = await client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {session}"}
+    )
+    assert me.status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_db
 async def test_session_token_without_a_password_binding_is_refused(client, db_session):
     user = await _add_user(db_session, "unbound@example.com")
     token = create_access_token({"sub": str(user.id)})
