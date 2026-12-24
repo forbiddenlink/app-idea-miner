@@ -25,15 +25,15 @@ describe("useRouteMeta", () => {
   });
 
   it("gives a listed route its own title and canonical URL", () => {
-    expect(visit("/opportunities/")).toBe("https://app-idea-miner.vercel.app/opportunities");
+    expect(visit("/opportunities/")).toBe("https://app-idea-miner.elizabethannstein.com/opportunities");
     expect(document.title).toBe("Opportunity Scores - App-Idea Miner");
   });
 
   it("points a detail page at itself, not at the home page", () => {
-    expect(visit("/clusters/42")).toBe("https://app-idea-miner.vercel.app/clusters/42");
+    expect(visit("/clusters/42")).toBe("https://app-idea-miner.elizabethannstein.com/clusters/42");
   });
 
   it("uses the site root for the home page", () => {
-    expect(visit("/")).toBe("https://app-idea-miner.vercel.app/");
+    expect(visit("/")).toBe("https://app-idea-miner.elizabethannstein.com/");
   });
 });

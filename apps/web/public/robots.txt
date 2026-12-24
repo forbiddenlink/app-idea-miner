@@ -7,4 +7,4 @@ Disallow: /reset-password
 Disallow: /saved
 Disallow: /settings
 
-Sitemap: https://app-idea-miner.vercel.app/sitemap.xml
+Sitemap: https://app-idea-miner.elizabethannstein.com/sitemap.xml

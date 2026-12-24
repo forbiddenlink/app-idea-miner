@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
-const SITE_ORIGIN = "https://app-idea-miner.vercel.app";
+const SITE_ORIGIN = "https://app-idea-miner.elizabethannstein.com";
 
 interface RouteMeta {
   title: string;

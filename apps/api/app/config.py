@@ -48,6 +48,7 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://localhost:3001",
         "http://localhost:5173",
+        "https://app-idea-miner.elizabethannstein.com",
         "https://app-idea-miner.vercel.app",
     ]
     LOG_LEVEL: str = "INFO"
@@ -133,7 +134,7 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     EMAIL_FROM: str = "App-Idea Miner <app-idea-miner@elizabethannstein.com>"
     # Links in emails are built from this, never from the request's Host header.
-    APP_BASE_URL: str = "https://app-idea-miner.vercel.app"
+    APP_BASE_URL: str = "https://app-idea-miner.elizabethannstein.com"
 
     model_config = SettingsConfigDict(
         env_file=".env",

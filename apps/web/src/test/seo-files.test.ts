@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-const HOST = "https://app-idea-miner.vercel.app";
+const HOST = "https://app-idea-miner.elizabethannstein.com";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
 const read = (p: string) => readFileSync(path.resolve(webRoot, p), "utf8");
