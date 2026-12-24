@@ -31,6 +31,14 @@ const ROUTES: Record<string, RouteMeta> = {
     title: "Analytics - App-Idea Miner",
     description: "Trends across the app opportunities collected by App-Idea Miner.",
   },
+  "/forgot-password": {
+    title: "Forgot Password - App-Idea Miner",
+    description: "Request a link to reset your App-Idea Miner password.",
+  },
+  "/reset-password": {
+    title: "Reset Password - App-Idea Miner",
+    description: "Choose a new password for your App-Idea Miner account.",
+  },
 };
 
 function setContent(selector: string, content: string): void {

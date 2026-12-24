@@ -23,7 +23,9 @@ import {
   Saved,
   Settings,
 } from "@/pages";
+import ForgotPassword from "@/pages/ForgotPassword";
 import Login from "@/pages/Login";
+import ResetPassword from "@/pages/ResetPassword";
 
 function RouteSkeleton() {
   return (
@@ -92,6 +94,8 @@ function App() {
               <Suspense fallback={<RouteSkeleton />}>
                 <Routes>
                   <Route path="/login" element={<Login />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
+                  <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/clusters" element={<ClusterExplorer />} />
                   <Route path="/clusters/:id" element={<ClusterDetail />} />

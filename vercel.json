@@ -39,7 +39,7 @@
         { "src": "/(favicon\\.svg|favicon\\.ico|apple-touch-icon\\.png|robots\\.txt|llms\\.txt|sitemap\\.xml|og-image\\.png|googlef30e6c575c816cfc\\.html)", "dest": "apps/web/$1" },
         { "handle": "filesystem" },
         { "src": "^/$", "dest": "apps/web/index.html" },
-        { "src": "^/(?:login|clusters|ideas|saved|analytics|opportunities|settings)(?:/.*)?$", "dest": "apps/web/index.html" },
+        { "src": "^/(?:login|forgot-password|reset-password|clusters|ideas|saved|analytics|opportunities|settings)(?:/.*)?$", "dest": "apps/web/index.html" },
         { "src": "/(.*)", "status": 404, "dest": "apps/web/index.html" }
     ]
 }

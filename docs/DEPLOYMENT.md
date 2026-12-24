@@ -412,12 +412,18 @@ JWT_EXPIRATION=3600
 SENTRY_DSN=https://your-sentry-dsn
 PROMETHEUS_ENABLED=true
 
-# Email (future)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your_email@gmail.com
-SMTP_PASSWORD=your_app_password
+# Email (password reset, sent through Resend)
+RESEND_API_KEY=your_resend_api_key  # empty: no email is sent, and each attempt logs an error
+EMAIL_FROM="App-Idea Miner <app-idea-miner@elizabethannstein.com>"  # domain must be verified in Resend
+APP_BASE_URL=https://app-idea-miner.vercel.app  # links in emails are built from this
 ```
+
+Keep click tracking off for the sending domain in Resend. It rewrites links, so
+the password-reset token would pass through the tracking service.
+
+Password-reset email is limited to 3 per address every 15 minutes when Redis is
+available. Without Redis, Resend's idempotency key still limits it to one per
+account every 5 minutes.
 
 ---
 

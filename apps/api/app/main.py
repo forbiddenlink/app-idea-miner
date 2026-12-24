@@ -168,10 +168,20 @@ class CSRFMiddleware(BaseHTTPMiddleware):
     ride along on, so requests without the access-token cookie are exempt.
     Login/register are exempt too — they're what *establish* a session, so
     there's no pre-existing session to forge yet at that point.
+    Forgot/reset-password are exempt because neither reads the session: the
+    emailed token is the only authority, and a stale session cookie in the
+    browser must not block a reset.
     """
 
     UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-    EXEMPT_PATHS = frozenset({"/api/v1/auth/login", "/api/v1/auth/register"})
+    EXEMPT_PATHS = frozenset(
+        {
+            "/api/v1/auth/login",
+            "/api/v1/auth/register",
+            "/api/v1/auth/forgot-password",
+            "/api/v1/auth/reset-password",
+        }
+    )
 
     async def dispatch(self, request: Request, call_next):
         if (

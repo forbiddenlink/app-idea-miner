@@ -131,4 +131,19 @@ describe("Login", () => {
       "Email already registered",
     );
   });
+
+  it("offers a password reset only when signing in", () => {
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Login />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("link", { name: "Forgot password?" }),
+    ).toHaveAttribute("href", "/forgot-password");
+    fireEvent.click(screen.getByRole("button", { name: /sign up/i }));
+    expect(
+      screen.queryByRole("link", { name: "Forgot password?" }),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -117,6 +117,14 @@ class ApiClient {
     await this.client.post("/api/v1/auth/logout");
   }
 
+  async requestPasswordReset(email: string): Promise<void> {
+    await this.client.post("/api/v1/auth/forgot-password", { email });
+  }
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    await this.client.post("/api/v1/auth/reset-password", { token, password });
+  }
+
   // Health check
   async getHealth(): Promise<{ status: string }> {
     const response = await this.client.get("/health");

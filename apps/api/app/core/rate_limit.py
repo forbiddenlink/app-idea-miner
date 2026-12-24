@@ -8,6 +8,7 @@ import logging
 import os
 
 from fastapi import HTTPException, Request, status
+from redis.asyncio import Redis
 
 from apps.api.app.config import get_settings
 from packages.core.cache import get_redis_client
@@ -63,6 +64,36 @@ def get_client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+async def _count_hit(redis: Redis, key: str, seconds: int) -> int:
+    """Count one hit on key in a fixed window and return the running total."""
+    # EXPIRE NX sets the expiry only when the key has none, so steady traffic
+    # cannot push it back, and a key left without a TTL (a crash between the
+    # two calls) heals on the next request instead of locking the client out
+    # for good.
+    count = await redis.incr(key)
+    await redis.expire(key, seconds, nx=True)
+    return int(count)
+
+
+async def allow_hit(key: str, times: int, seconds: int) -> bool:
+    """
+    Count one hit on an arbitrary key and say whether it is within the limit.
+
+    For limits that must not show in the response. Follows
+    RATE_LIMITER_FAIL_CLOSED when Redis is unavailable, like RateLimiter.
+    """
+    fail_open = not get_settings().RATE_LIMITER_FAIL_CLOSED
+    redis = get_redis_client()
+    if not redis:
+        logger.warning("Redis not available for rate limiting.")
+        return fail_open
+    try:
+        return await _count_hit(redis, f"rate_limit:{key}", seconds) <= times
+    except Exception as e:
+        logger.error(f"Rate limiting error: {e}")
+        return fail_open
+
+
 class RateLimiter:
     """
     Dependency for rate limiting requests based on client IP.
@@ -99,12 +130,7 @@ class RateLimiter:
         key = f"rate_limit:{client_ip}:{route_path}"
 
         try:
-            # Fixed window. EXPIRE NX sets the expiry only when the key has
-            # none, so steady traffic cannot push it back, and a key left
-            # without a TTL (a crash between the two calls) heals on the next
-            # request instead of locking the client out for good.
-            count = await redis.incr(key)
-            await redis.expire(key, self.seconds, nx=True)
+            count = await _count_hit(redis, key, self.seconds)
 
             if count > self.times:
                 raise HTTPException(
