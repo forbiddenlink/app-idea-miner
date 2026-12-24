@@ -19,7 +19,7 @@ from apps.worker.sources.hackernews import (
     _strip_html,
 )
 from apps.worker.sources.reddit import RedditSource
-from apps.worker.sources.rss import RSSSource
+from apps.worker.sources.rss import DEFAULT_RSS_FEEDS, RSSSource
 from packages.core.models import RawPost
 
 # ---------------------------------------------------------------------------
@@ -270,6 +270,27 @@ class TestRSSSourceFetch:
                 posts = await source.fetch()
 
         assert posts[0].source == "hackernews"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("value", ["", " ", None])
+    async def test_fetch_uses_default_feeds_when_unset_or_blank(
+        self, value, monkeypatch
+    ):
+        """GitHub Actions passes a missing secret as "", which must not mean "no feeds"."""
+        if value is None:
+            monkeypatch.delenv("RSS_FEEDS", raising=False)
+        else:
+            monkeypatch.setenv("RSS_FEEDS", value)
+        seen = []
+
+        async def record(_fn, url):
+            seen.append(url)
+            return _make_feed([])
+
+        with patch("apps.worker.sources.rss.asyncio.to_thread", side_effect=record):
+            await RSSSource().fetch()
+
+        assert seen == DEFAULT_RSS_FEEDS
 
     @pytest.mark.asyncio
     async def test_fetch_handles_feed_error_gracefully(self):
