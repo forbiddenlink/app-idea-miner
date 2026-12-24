@@ -14,11 +14,11 @@ logger = logging.getLogger(__name__)
 # Timeout for RSS feed fetching (seconds)
 RSS_FETCH_TIMEOUT = 30
 
-# Forums where people who run a store or a server describe what they are missing.
+# Forums where people describe software they are missing. The Shopify community feeds
+# are left out: they return a non-feed page to GitHub Actions, where the miner runs.
 DEFAULT_RSS_FEEDS = [
-    "https://community.shopify.com/c/shopify-apps/186.rss",
-    "https://community.shopify.com/c/shopify-discussion/95.rss",
     "https://lemmy.world/feeds/c/selfhosted.xml?sort=New",
+    "https://lemmy.ml/feeds/c/opensource.xml?sort=New",
 ]
 
 
