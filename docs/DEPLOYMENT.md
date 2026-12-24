@@ -415,7 +415,7 @@ PROMETHEUS_ENABLED=true
 # Email (password reset, sent through Resend)
 RESEND_API_KEY=your_resend_api_key  # empty: no email is sent, and each attempt logs an error
 EMAIL_FROM="App-Idea Miner <app-idea-miner@elizabethannstein.com>"  # domain must be verified in Resend
-APP_BASE_URL=https://app-idea-miner.vercel.app  # links in emails are built from this
+APP_BASE_URL=https://app-idea-miner.elizabethannstein.com  # links in emails are built from this
 ```
 
 Keep click tracking off for the sending domain in Resend. It rewrites links, so
