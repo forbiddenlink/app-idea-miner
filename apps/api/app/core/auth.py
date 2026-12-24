@@ -193,6 +193,18 @@ def password_fingerprint(hashed_password: str) -> str:
     ).hexdigest()
 
 
+def create_session_token(user_id: str, hashed_password: str) -> str:
+    """
+    Create the token that signs a user in.
+
+    It is bound to the current password hash, so changing the password ends
+    every session that was open.
+    """
+    return create_access_token(
+        {"sub": user_id, "pwd": password_fingerprint(hashed_password)}
+    )
+
+
 def create_password_reset_token(
     user_id: str, hashed_password: str, expires_delta: timedelta | None = None
 ) -> str:
@@ -239,19 +251,21 @@ def decode_password_reset_token(token: str) -> tuple[str, str] | None:
     return str(payload["sub"]), str(payload["pwd"])
 
 
-def get_current_user_id(
+async def _get_session_user(
     request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
-) -> str:
+    credentials: HTTPAuthorizationCredentials | None,
+    db: AsyncSession,
+) -> User:
     """
-    FastAPI dependency: extract and validate the JWT, return the user id.
+    Validate the session token and return its user.
 
     Checks the httpOnly session cookie first (the browser app's path), then
     falls back to an Authorization: Bearer header (direct API callers, and
     this repo's own test suite).
 
     Raises:
-        HTTPException 401 if missing or invalid
+        HTTPException 401 if the token is missing or invalid, or was issued
+        before the user's password last changed
     """
     token = request.cookies.get(ACCESS_TOKEN_COOKIE_NAME)
     if token is None and credentials is not None:
@@ -264,14 +278,29 @@ def get_current_user_id(
             headers={"WWW-Authenticate": "Bearer"},
         )
     payload = decode_access_token(token)
-    user_id: str | None = payload.get("sub")
-    if user_id is None:
+    user_id, fingerprint = payload.get("sub"), payload.get("pwd")
+    user = None
+    if user_id is not None and fingerprint is not None:
+        user = await db.scalar(select(User).where(User.id == user_id))
+    if user is None or not hmac.compare_digest(
+        password_fingerprint(str(user.hashed_password)), str(fingerprint)
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token payload",
+            detail="Session is no longer valid",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return user_id
+    return user
+
+
+async def get_current_user_id(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> str:
+    """FastAPI dependency: the signed-in user's id, or HTTPException 401."""
+    user = await _get_session_user(request, credentials, db)
+    return str(user.id)
 
 
 def verify_csrf_token(request: Request) -> None:
@@ -323,10 +352,9 @@ async def require_operator(
         status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
     )
     try:
-        user_id = get_current_user_id(request, await bearer_scheme(request))
+        user = await _get_session_user(request, await bearer_scheme(request), db)
     except HTTPException:
         raise forbidden from None
 
-    user = await db.scalar(select(User).where(User.id == user_id))
-    if user is None or not user.is_active or not user.is_admin:
+    if not user.is_active or not user.is_admin:
         raise forbidden

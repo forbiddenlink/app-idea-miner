@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.app.core.auth import (
     clear_auth_cookies,
-    create_access_token,
+    create_session_token,
     decode_password_reset_token,
     get_current_user_id,
     get_password_hash,
@@ -124,7 +124,7 @@ async def register(
     )
     db.add(user)
     await db.flush()
-    token = create_access_token({"sub": str(user.id)})
+    token = create_session_token(str(user.id), str(user.hashed_password))
     set_auth_cookies(response, token)
     return TokenResponse(access_token=token)
 
@@ -157,7 +157,7 @@ async def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated",
         )
-    token = create_access_token({"sub": str(user.id)})
+    token = create_session_token(str(user.id), str(user.hashed_password))
     set_auth_cookies(response, token)
     return TokenResponse(access_token=token)
 

@@ -2,7 +2,7 @@ import pytest
 from httpx import AsyncClient
 
 from apps.api.app.config import get_settings
-from apps.api.app.core.auth import create_access_token, get_password_hash
+from apps.api.app.core.auth import create_session_token, get_password_hash
 from packages.core.models import Cluster, IdeaCandidate, RawPost, User
 
 pytestmark = pytest.mark.requires_db
@@ -21,7 +21,7 @@ async def auth_headers(
     )
     db_session.add(user)
     await db_session.flush()
-    token = create_access_token({"sub": str(user.id)})
+    token = create_session_token(str(user.id), str(user.hashed_password))
     return {
         **API_KEY_HEADER,
         "Authorization": f"Bearer {token}",

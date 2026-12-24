@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from apps.api.app.core import auth, browser_key
-from apps.api.app.core.auth import create_access_token, require_operator
+from apps.api.app.core.auth import create_session_token, require_operator
 from apps.api.app.core.browser_key import ServerSideApiKeyMiddleware
 from apps.api.app.core.security import get_api_key
 from apps.api.app.database import get_db
@@ -23,10 +23,14 @@ SERVER_KEY = "server-only-key-0123456789"
 FORGED = {"Sec-Fetch-Site": "same-origin"}
 
 USERS = {
-    "admin": SimpleNamespace(id="admin", is_admin=True, is_active=True),
-    "member": SimpleNamespace(id="member", is_admin=False, is_active=True),
+    "admin": SimpleNamespace(
+        id="admin", is_admin=True, is_active=True, hashed_password="h"
+    ),
+    "member": SimpleNamespace(
+        id="member", is_admin=False, is_active=True, hashed_password="h"
+    ),
     "retired-admin": SimpleNamespace(
-        id="retired-admin", is_admin=True, is_active=False
+        id="retired-admin", is_admin=True, is_active=False, hashed_password="h"
     ),
 }
 
@@ -70,7 +74,7 @@ def _app(monkeypatch):
 
 
 def _bearer(user_id):
-    return {"Authorization": f"Bearer {create_access_token({'sub': user_id})}"}
+    return {"Authorization": f"Bearer {create_session_token(user_id, 'h')}"}
 
 
 async def _post(app, headers):

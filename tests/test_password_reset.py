@@ -23,6 +23,7 @@ from apps.api.app.core.auth import (
     ACCESS_TOKEN_COOKIE_NAME,
     create_access_token,
     create_password_reset_token,
+    create_session_token,
     decode_access_token,
     decode_password_reset_token,
     get_password_hash,
@@ -359,6 +360,39 @@ async def test_reset_rejects_bad_tokens_alike(client, db_session, resend):
 async def test_reset_token_cannot_open_a_session(client, db_session):
     user = await _add_user(db_session, "not-session@example.com")
     token = _reset_token(user)
+    me = await client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert me.status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_db
+async def test_reset_ends_open_sessions(client, db_session, resend):
+    user = await _add_user(db_session, "sessions@example.com")
+    session = create_session_token(str(user.id), str(user.hashed_password))
+    headers = {"Authorization": f"Bearer {session}"}
+    assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
+
+    reset = await client.post(
+        RESET, json={"token": _reset_token(user), "password": NEW_PASSWORD}
+    )
+    assert reset.status_code == 200
+    assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 401
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "sessions@example.com", "password": NEW_PASSWORD},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_db
+async def test_session_token_without_a_password_binding_is_refused(client, db_session):
+    user = await _add_user(db_session, "unbound@example.com")
+    token = create_access_token({"sub": str(user.id)})
     me = await client.get(
         "/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}
     )

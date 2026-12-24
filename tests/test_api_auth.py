@@ -1,7 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
-from apps.api.app.core.auth import create_access_token, get_password_hash
+from apps.api.app.core.auth import create_session_token, get_password_hash
 from packages.core.models import User
 
 pytestmark = pytest.mark.requires_db
@@ -113,9 +113,9 @@ async def test_me_rejects_invalid_token(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_me_rejects_token_for_missing_user(client: AsyncClient):
-    token = create_access_token({"sub": "11111111-1111-1111-1111-111111111111"})
+    token = create_session_token("11111111-1111-1111-1111-111111111111", "a hash")
     response = await client.get(
         "/api/v1/auth/me",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert response.status_code == 404
+    assert response.status_code == 401

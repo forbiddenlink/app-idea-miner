@@ -116,7 +116,5 @@ def password_changed_email(forgot_url: str) -> EmailContent:
         ],
         button_label="Reset your password",
         url=forgot_url,
-        outro=[
-            "Devices that were already signed in can stay signed in for up to 24 hours."
-        ],
+        outro=["Every device was signed out. Sign in with your new password."],
     )
