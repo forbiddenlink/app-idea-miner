@@ -84,10 +84,6 @@ export default function Settings() {
   const [savedSearchName, setSavedSearchName] = useState("");
   const [savedSearchDomain, setSavedSearchDomain] = useState("");
   const [savedSearchQuality, setSavedSearchQuality] = useState("0.7");
-  const [savedSearchAlertEnabled, setSavedSearchAlertEnabled] = useState(true);
-  const [savedSearchFrequency, setSavedSearchFrequency] = useState<
-    "daily" | "weekly"
-  >("weekly");
 
   const savedSearchesQuery = useQuery({
     queryKey: ["saved-searches"],
@@ -103,8 +99,8 @@ export default function Settings() {
           domain: savedSearchDomain || undefined,
           min_quality: Number.parseFloat(savedSearchQuality),
         },
-        alert_enabled: savedSearchAlertEnabled,
-        alert_frequency: savedSearchFrequency,
+        // Alerts only go to webhooks, which this form cannot set.
+        alert_enabled: false,
       }),
     onSuccess: () => {
       setSavedSearchName("");
@@ -249,7 +245,7 @@ export default function Settings() {
       <section className="card p-6 space-y-4">
         <h2 className="text-lg font-semibold">Saved Searches</h2>
         <p className="text-sm text-muted-foreground">
-          Save your favorite filter combinations and enable digest alerts.
+          Save your favorite filter combinations.
         </p>
 
         {isAuthenticated ? (
@@ -285,27 +281,6 @@ export default function Settings() {
                 className="field-control"
                 aria-label="Minimum quality"
               />
-              <select
-                value={savedSearchFrequency}
-                onBlur={(e) =>
-                  setSavedSearchFrequency(e.target.value as "daily" | "weekly")
-                }
-                className="field-control"
-                aria-label="Alert frequency"
-              >
-                <option value="daily">Daily alerts</option>
-                <option value="weekly">Weekly alerts</option>
-              </select>
-
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={savedSearchAlertEnabled}
-                  onChange={(e) => setSavedSearchAlertEnabled(e.target.checked)}
-                />
-                <span>Enable alert digest</span>
-              </label>
-
               <button
                 type="submit"
                 className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold shadow-raised transition hover:bg-accent disabled:opacity-60"
@@ -326,11 +301,6 @@ export default function Settings() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">
                         {savedSearch.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {savedSearch.alert_enabled
-                          ? `${savedSearch.alert_frequency} alerts enabled`
-                          : "alerts disabled"}
                       </p>
                     </div>
                     <button
