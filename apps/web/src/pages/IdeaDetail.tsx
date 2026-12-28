@@ -139,7 +139,7 @@ export default function IdeaDetail() {
             Back to Ideas
           </Link>
         </Button>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {dataUpdatedAt > 0 && (
             <DataFreshness dataUpdatedAt={dataUpdatedAt} isRefetching={isRefetching} onRefresh={() => void refetch()} />
           )}
