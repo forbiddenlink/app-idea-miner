@@ -20,7 +20,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   onMinSizeChange,
 }) => {
   return (
-    <div className="card w-64 shrink-0 p-5" aria-label="Filter controls">
+    <div className="card w-full p-5" aria-label="Filter controls">
       <div className="mb-5 flex items-center gap-2">
         <Filter className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         <h2 className="text-sm font-semibold uppercase tracking-[0.1em] text-foreground">
