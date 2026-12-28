@@ -1,6 +1,6 @@
 import { render } from "@/test/utils";
-import { screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Ideas from "./Ideas";
 
 // ---------------------------------------------------------------------------
@@ -79,6 +79,11 @@ beforeEach(() => {
   vi.mocked(apiClient.getAnalyticsDomains).mockResolvedValue([] as never);
 });
 
+const initialWidth = window.innerWidth;
+afterEach(() => {
+  window.innerWidth = initialWidth;
+});
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -91,7 +96,22 @@ describe("Ideas", () => {
   });
 
   it("renders a search input", () => {
+    window.innerWidth = 1280;
     render(<Ideas />);
+    expect(screen.getByPlaceholderText(/search ideas/i)).toBeInTheDocument();
+  });
+
+  it("starts with the filters closed on a phone and opens them on tap", () => {
+    window.innerWidth = 390;
+    render(<Ideas />);
+    expect(screen.queryByPlaceholderText(/search ideas/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /show filters/i }));
+    expect(screen.getByPlaceholderText(/search ideas/i)).toBeInTheDocument();
+  });
+
+  it("keeps the filters open on a phone when the link carries one", () => {
+    window.innerWidth = 390;
+    render(<Ideas />, { initialEntries: ["/ideas?domain=health"] });
     expect(screen.getByPlaceholderText(/search ideas/i)).toBeInTheDocument();
   });
 

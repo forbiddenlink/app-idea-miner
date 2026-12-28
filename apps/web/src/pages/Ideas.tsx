@@ -23,6 +23,10 @@ const domainOptions = [
   "other",
 ];
 
+const FILTER_PARAMS = ["search", "sentiment", "domain", "min_quality"];
+/** Tailwind `xl`: from here the filters sit beside the results, not above. */
+const FILTERS_BESIDE_RESULTS_PX = 1280;
+
 type SortBy = "quality" | "date" | "sentiment";
 type SortOrder = "asc" | "desc";
 
@@ -178,7 +182,13 @@ function IdeasResultsView(props: Readonly<ResultsViewProps>) {
 
 export default function Ideas() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [showFilters, setShowFilters] = useState(true);
+  // Below `xl` the open panel pushes every idea off a phone screen, so it starts
+  // closed there unless the link already carries a filter.
+  const [showFilters, setShowFilters] = useState(
+    () =>
+      window.innerWidth >= FILTERS_BESIDE_RESULTS_PX ||
+      FILTER_PARAMS.some((param) => searchParams.has(param)),
+  );
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -375,6 +385,7 @@ export default function Ideas() {
           <Button
             variant="outline"
             onClick={() => setShowFilters((prev) => !prev)}
+            aria-expanded={showFilters}
           >
             <Filter className="mr-2 h-4 w-4" />
             {showFilters ? "Hide" : "Show"} Filters
