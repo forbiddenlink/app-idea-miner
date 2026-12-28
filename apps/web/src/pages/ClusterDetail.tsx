@@ -100,14 +100,14 @@ export default function ClusterDetail() {
   return (
     <div className="app-page max-w-5xl space-y-8">
       {/* Navigation Bar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" asChild className="-ml-4 text-muted-foreground hover:text-foreground">
           <Link to="/clusters">
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to All Clusters
           </Link>
         </Button>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {dataUpdatedAt > 0 && (
             <DataFreshness
               dataUpdatedAt={dataUpdatedAt}
