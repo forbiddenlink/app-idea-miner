@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/EmptyStates";
 import { Button } from "@/components/ui/button";
 import { useDebounce } from "@/hooks/useDebounce";
 import { Idea, IdeaQueryParams } from "@/types";
+import { toCsvCell } from "@/utils/csv";
 import { IdeaCard } from "../components/IdeaCard";
 import { IdeaCardSkeleton as LoadingSkeleton } from "../components/LoadingSkeleton";
 import { apiClient as api } from "../services/api";
@@ -66,11 +67,6 @@ const parseNonNegativeInt = (value: string | null, fallback = 0): number => {
   const parsed = Number.parseInt(value || "", 10);
   if (!Number.isFinite(parsed) || parsed < 0) return fallback;
   return parsed;
-};
-
-const toCsvCell = (value: string | number): string => {
-  const text = String(value);
-  return `"${text.replaceAll('"', '""')}"`;
 };
 
 function IdeasResultsView(props: Readonly<ResultsViewProps>) {
