@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { AnalyticsSummary, Cluster, Idea } from '@/types';
 import { apiClient } from '@/services/api';
 import { useGlobalToast } from '@/contexts/ToastContext';
+import { toCsvCell } from '@/utils/csv';
 
 type ExportFormat = 'csv' | 'json';
 type ExportType = 'clusters' | 'ideas' | 'analytics';
@@ -29,11 +30,6 @@ export const ExportButton = ({ type, data, className = '' }: ExportButtonProps) 
     document.addEventListener('keydown', onEscape);
     return () => document.removeEventListener('keydown', onEscape);
   }, [showMenu]);
-
-  const toCsvCell = (value: unknown): string => {
-    const stringValue = value == null ? '' : String(value);
-    return `"${stringValue.replaceAll('"', '""')}"`;
-  };
 
   const fetchAllClusters = async (): Promise<Cluster[]> => {
     const allClusters: Cluster[] = []
