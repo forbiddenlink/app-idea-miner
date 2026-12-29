@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { cn } from '@/utils/cn'
+import { toCsvCell } from '@/utils/csv'
 
 export interface ContextMenuItem {
   label: string
@@ -147,11 +148,6 @@ export function ContextMenu({ items, children, disabled = false }: Readonly<Cont
 
 // Helper hook for common context menu actions
 function useContextMenuActions() {
-  const toCsvCell = (value: unknown): string => {
-    const text = value == null ? '' : String(value)
-    return `"${text.replaceAll('"', '""')}"`
-  }
-
   const copyToClipboard = async (text: string, label: string = 'Text') => {
     try {
       await navigator.clipboard.writeText(text)

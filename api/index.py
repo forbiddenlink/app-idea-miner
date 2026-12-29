@@ -1,7 +1,7 @@
 import json
+import logging
 import os
 import sys
-import traceback
 
 # Add the project root to the python path
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
@@ -19,7 +19,10 @@ if sentry_dsn:
         include_local_variables=False,
     )
 
-error_info = None
+logger = logging.getLogger(__name__)
+
+IMPORT_ERROR_BODY = {"status": "error", "error": "Service unavailable"}
+
 app = None
 
 # Try to import the app
@@ -30,42 +33,25 @@ try:
 except Exception as e:
     if sentry_dsn:
         sentry_sdk.capture_exception(e)
-    error_info = {
-        "error": str(e),
-        "traceback": traceback.format_exc(),
-        "type": type(e).__name__,
-    }
+    # Details go to the function log and Sentry only: this response is public.
+    logger.exception("API import failed")
 
     # Try creating a minimal FastAPI app
     try:
         from fastapi import FastAPI
         from fastapi.responses import JSONResponse
 
-        app = FastAPI()
+        app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
         @app.get("/")
         @app.get("/health")
         @app.get("/{path:path}")
-        async def diagnostic(path: str = ""):
-            return JSONResponse(
-                status_code=500,
-                content={
-                    "status": "import_error",
-                    "error": error_info["error"],
-                    "traceback": error_info["traceback"].split("\n"),
-                    "env": {
-                        "DATABASE_URL": "set"
-                        if os.getenv("DATABASE_URL")
-                        else "not set",
-                        "VERCEL": os.getenv("VERCEL", "not set"),
-                    },
-                },
-            )
+        async def unavailable(path: str = ""):
+            return JSONResponse(status_code=500, content=IMPORT_ERROR_BODY)
 
-    except Exception as e2:
+    except Exception:
         # Even FastAPI failed - create raw ASGI app
-        error_info["fastapi_error"] = str(e2)
-        error_info["fastapi_traceback"] = traceback.format_exc()
+        logger.exception("Fallback app failed")
 
         async def app(scope, receive, send):
             if scope["type"] == "http":
@@ -76,5 +62,5 @@ except Exception as e:
                         "headers": [[b"content-type", b"application/json"]],
                     }
                 )
-                body = json.dumps(error_info, indent=2).encode()
+                body = json.dumps(IMPORT_ERROR_BODY).encode()
                 await send({"type": "http.response.body", "body": body})

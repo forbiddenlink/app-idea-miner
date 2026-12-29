@@ -64,6 +64,15 @@ POST_CSV_FIELDS = [
 ]
 
 
+# A spreadsheet runs a cell that starts with one of these as a formula.
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
+def _escape_formula(text: str) -> str:
+    """Make a spreadsheet show scraped text instead of running it."""
+    return f"'{text}" if text.startswith(FORMULA_PREFIXES) else text
+
+
 def _serialize(value) -> str:
     """Convert a value to a CSV-safe string."""
     if value is None:
@@ -71,7 +80,9 @@ def _serialize(value) -> str:
     if isinstance(value, datetime):
         return value.isoformat()
     if isinstance(value, list):
-        return "; ".join(str(v) for v in value)
+        return _escape_formula("; ".join(str(v) for v in value))
+    if isinstance(value, str):
+        return _escape_formula(value)
     if isinstance(value, bool):
         return str(value).lower()
     return str(value)
