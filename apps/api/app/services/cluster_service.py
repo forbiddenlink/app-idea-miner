@@ -11,7 +11,7 @@ from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.app.core.utils import escape_like_pattern
-from packages.core.models import Cluster, ClusterMembership, IdeaCandidate
+from packages.core.models import Cluster, ClusterMembership, IdeaCandidate, RawPost
 
 
 class ClusterService:
@@ -155,8 +155,9 @@ class ClusterService:
         # Include evidence if requested
         if include_evidence:
             evidence_query = (
-                select(ClusterMembership, IdeaCandidate)
+                select(ClusterMembership, IdeaCandidate, RawPost.url)
                 .join(IdeaCandidate, ClusterMembership.idea_id == IdeaCandidate.id)
+                .join(RawPost, IdeaCandidate.raw_post_id == RawPost.id)
                 .where(
                     ClusterMembership.cluster_id == cluster_id,
                     ClusterMembership.is_representative == True,
@@ -178,8 +179,9 @@ class ClusterService:
                     "quality_score": idea.quality_score,
                     "similarity_score": membership.similarity_score,
                     "extracted_at": idea.extracted_at.isoformat(),
+                    "source_url": url,
                 }
-                for membership, idea in evidence_rows
+                for membership, idea, url in evidence_rows
             ]
 
         return response

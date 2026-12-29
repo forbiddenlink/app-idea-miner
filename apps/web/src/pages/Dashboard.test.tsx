@@ -158,4 +158,14 @@ describe("Dashboard", () => {
       screen.getByRole("button", { name: /refresh/i }),
     ).toBeInTheDocument();
   });
+
+  it("shows errors, not empty sections, when the lists fail to load", async () => {
+    vi.mocked(apiClient.getClusters).mockRejectedValue(new Error("down"));
+    vi.mocked(apiClient.getOpportunities).mockRejectedValue(new Error("down"));
+    vi.mocked(apiClient.getIdeas).mockRejectedValue(new Error("down"));
+    render(<Dashboard />);
+    expect(await screen.findByText(/failed to load clusters/i)).toBeInTheDocument();
+    expect(await screen.findByText(/failed to load opportunities/i)).toBeInTheDocument();
+    expect(await screen.findByText(/failed to load recent ideas/i)).toBeInTheDocument();
+  });
 });

@@ -1,18 +1,6 @@
-import { useEffect } from 'react';
+import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 
 export const KeyboardShortcutsDialog = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => {
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   const shortcuts = [
     { key: '/', description: 'Focus search' },
     { key: 'Esc', description: 'Clear search / Close modal' },
@@ -23,22 +11,15 @@ export const KeyboardShortcutsDialog = ({ isOpen, onClose }: { isOpen: boolean; 
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm">
-      <button
-        type="button"
-        className="absolute inset-0"
-        onClick={onClose}
-        aria-label="Close keyboard shortcuts dialog"
-      />
-      <div
-        className="relative bg-card rounded-lg p-6 max-w-md w-full mx-4 shadow-xl border border-border"
-        role="dialog"
-        aria-labelledby="shortcuts-title"
-        aria-modal="true"
-      >
-        <h2 id="shortcuts-title" className="text-xl font-bold text-foreground mb-4">
+    <Dialog
+      open={isOpen}
+      onClose={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm"
+    >
+      <DialogPanel className="relative bg-card rounded-lg p-6 max-w-md w-full mx-4 shadow-xl border border-border">
+        <DialogTitle className="text-xl font-bold text-foreground mb-4">
           Keyboard Shortcuts
-        </h2>
+        </DialogTitle>
         <div className="space-y-3">
           {shortcuts.map((shortcut) => (
             <div key={shortcut.key} className="flex items-center justify-between">
@@ -50,13 +31,14 @@ export const KeyboardShortcutsDialog = ({ isOpen, onClose }: { isOpen: boolean; 
           ))}
         </div>
         <button
+          type="button"
           onClick={onClose}
           className="mt-6 w-full bg-primary hover:bg-primary/90 text-primary-foreground py-2 rounded-md
                      transition-colors focus:outline-none focus:ring-2 focus:ring-ring"
         >
           Close
         </button>
-      </div>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 };

@@ -1,6 +1,7 @@
 import { render } from "@/test/utils";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Link } from "react-router-dom";
 import Ideas from "./Ideas";
 
 // ---------------------------------------------------------------------------
@@ -158,5 +159,39 @@ describe("Ideas", () => {
     await waitFor(() => {
       expect(screen.getByText(/failed to load ideas/i)).toBeInTheDocument();
     });
+  });
+
+  it("follows a search change made through the URL instead of undoing it", async () => {
+    window.innerWidth = 1280;
+    render(
+      <>
+        <Link to="/ideas?search=water">Water</Link>
+        <Ideas />
+      </>,
+      { initialEntries: ["/ideas?search=budget"] },
+    );
+    const input = screen.getByPlaceholderText(/search ideas/i);
+    expect(input).toHaveValue("budget");
+
+    fireEvent.click(screen.getByRole("link", { name: "Water" }));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(input).toHaveValue("water");
+    expect(vi.mocked(apiClient.getIdeas).mock.lastCall?.[0]).toMatchObject({
+      q: "water",
+    });
+  });
+
+  it("searches for typed text after the debounce", async () => {
+    window.innerWidth = 1280;
+    render(<Ideas />);
+    const input = screen.getByPlaceholderText(/search ideas/i);
+    fireEvent.change(input, { target: { value: "water " } });
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.getIdeas).mock.lastCall?.[0]).toMatchObject({
+        q: "water",
+      }),
+    );
+    // The space stays, so the next word can follow it.
+    expect(input).toHaveValue("water ");
   });
 });

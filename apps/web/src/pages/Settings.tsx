@@ -14,6 +14,7 @@ import { useState } from "react";
 
 import { apiClient } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGlobalToast } from "@/contexts/ToastContext";
 import { cn } from "@/utils/cn";
 
 // ---------------------------------------------------------------------------
@@ -80,6 +81,7 @@ export default function Settings() {
     ),
   );
   const { isAuthenticated } = useAuth();
+  const toast = useGlobalToast();
 
   const [savedSearchName, setSavedSearchName] = useState("");
   const [savedSearchDomain, setSavedSearchDomain] = useState("");
@@ -92,21 +94,27 @@ export default function Settings() {
   });
 
   const createSavedSearchMutation = useMutation({
-    mutationFn: () =>
-      apiClient.createSavedSearch({
+    mutationFn: () => {
+      const minQuality = Number.parseFloat(savedSearchQuality);
+      return apiClient.createSavedSearch({
         name: savedSearchName,
         query_params: {
           domain: savedSearchDomain || undefined,
-          min_quality: Number.parseFloat(savedSearchQuality),
+          min_quality: Number.isNaN(minQuality) ? undefined : minQuality,
         },
         // Alerts only go to webhooks, which this form cannot set.
         alert_enabled: false,
-      }),
+      });
+    },
     onSuccess: () => {
+      toast.success("Search saved.");
       setSavedSearchName("");
       setSavedSearchDomain("");
       setSavedSearchQuality("0.7");
       queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
+    },
+    onError: () => {
+      toast.error("Could not save the search. Please try again.");
     },
   });
 
@@ -114,7 +122,11 @@ export default function Settings() {
     mutationFn: (savedSearchId: string) =>
       apiClient.deleteSavedSearch(savedSearchId),
     onSuccess: () => {
+      toast.success("Saved search deleted.");
       queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
+    },
+    onError: () => {
+      toast.error("Could not delete the saved search. Please try again.");
     },
   });
 

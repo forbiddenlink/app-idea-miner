@@ -148,4 +148,13 @@ describe("ClusterExplorer", () => {
       expect(lastCall?.q).toBe("fitness");
     });
   });
+
+  it("does not claim there are no clusters when loading them failed", async () => {
+    vi.mocked(apiClient.getClusters).mockRejectedValue(new Error("down"));
+    render(<ClusterExplorer />);
+    expect(
+      await screen.findByText(/failed to load clusters/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/no clusters yet|no matches found/i)).toBeNull();
+  });
 });

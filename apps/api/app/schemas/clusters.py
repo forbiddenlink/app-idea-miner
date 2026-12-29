@@ -40,6 +40,7 @@ class ClusterEvidenceItem(BaseModel):
     quality_score: float
     similarity_score: float
     extracted_at: str
+    source_url: str | None = None
 
 
 class ClusterDetailResponse(BaseModel):

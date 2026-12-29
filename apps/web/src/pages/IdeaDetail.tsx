@@ -22,6 +22,7 @@ import { useRefreshSettings } from './Settings';
 import { useGlobalToast } from '@/contexts/ToastContext';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
+import { safeHttpUrl } from '@/utils/safeUrl';
 import { useFavorites } from '@/hooks/useFavorites';
 
 const formatDate = (value?: string): string => {
@@ -59,6 +60,8 @@ export default function IdeaDetail() {
   });
 
   const clusterId = idea?.cluster?.id ?? idea?.cluster_id;
+  const sourceUrl = safeHttpUrl(idea?.source_url);
+  const postUrl = safeHttpUrl(idea?.raw_post?.url);
   const favorited = Boolean(idea?.id && isFavorite(idea.id, 'idea'))
   const { data: relatedIdeas = [], isLoading: relatedLoading } = useQuery({
     queryKey: ['idea', id, 'related', clusterId],
@@ -213,17 +216,17 @@ export default function IdeaDetail() {
               </Link>
             </Button>
           )}
-          {idea.source_url && (
+          {sourceUrl && (
             <Button asChild variant="outline" size="sm">
-              <a href={idea.source_url} target="_blank" rel="noopener noreferrer">
+              <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="mr-2 h-4 w-4" />
                 View Source
               </a>
             </Button>
           )}
-          {!idea.source_url && idea.raw_post?.url && (
+          {!sourceUrl && postUrl && (
             <Button asChild variant="outline" size="sm">
-              <a href={idea.raw_post.url} target="_blank" rel="noopener noreferrer">
+              <a href={postUrl} target="_blank" rel="noopener noreferrer">
                 <Link2 className="mr-2 h-4 w-4" />
                 Open Original Post
               </a>

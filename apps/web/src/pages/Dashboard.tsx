@@ -159,7 +159,14 @@ function StatsGrid({
 function TrendingClusters({
   clusters,
   isLoading,
-}: Readonly<{ clusters: Cluster[] | undefined; isLoading: boolean }>) {
+  error,
+  onRetry,
+}: Readonly<{
+  clusters: Cluster[] | undefined;
+  isLoading: boolean;
+  error: Error | null;
+  onRetry: () => void;
+}>) {
   if (isLoading) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -167,6 +174,15 @@ function TrendingClusters({
           <div key={id} className="card h-48 animate-pulse bg-muted/45" />
         ))}
       </div>
+    );
+  }
+
+  if (error && !clusters) {
+    return (
+      <ErrorState
+        error="Failed to load clusters. Please try again."
+        onRetry={onRetry}
+      />
     );
   }
 
@@ -220,7 +236,11 @@ export default function Dashboard() {
     refetchInterval: autoRefresh ? refreshInterval : false,
   });
 
-  const { data: clustersData, isLoading: clustersLoading } = useQuery({
+  const {
+    data: clustersData,
+    isLoading: clustersLoading,
+    error: clustersError,
+  } = useQuery({
     queryKey: ["clusters", { sort_by: "trend", limit: 6 }],
     queryFn: async () => {
       const res = await apiClient.getClusters({
@@ -233,13 +253,17 @@ export default function Dashboard() {
     refetchInterval: autoRefresh ? refreshInterval * 2 : false,
   });
 
-  const { data: opportunitiesData, isLoading: opportunitiesLoading } = useQuery({
+  const {
+    data: opportunitiesData,
+    isLoading: opportunitiesLoading,
+    error: opportunitiesError,
+  } = useQuery({
     queryKey: ["opportunities", { sort_by: "score", limit: 3 }],
     queryFn: () => apiClient.getOpportunities({ sort_by: "score", limit: 3 }),
     refetchInterval: autoRefresh ? refreshInterval * 2 : false,
   });
 
-  const { data: recentIdeasData } = useQuery({
+  const { data: recentIdeasData, error: recentIdeasError } = useQuery({
     queryKey: ["ideas", "recent"],
     queryFn: () =>
       apiClient.getIdeas({ sort_by: "date", order: "desc", limit: 5 }),
@@ -307,10 +331,17 @@ export default function Dashboard() {
       </div>
 
       {/* Signature: the top-scored opportunity, as the miner itself scores it */}
-      <AssaySlip
-        opportunity={topOpportunities[0]}
-        isLoading={opportunitiesLoading}
-      />
+      {opportunitiesError && !opportunitiesData ? (
+        <ErrorState
+          error="Failed to load opportunities. Please try again."
+          onRetry={handleRefresh}
+        />
+      ) : (
+        <AssaySlip
+          opportunity={topOpportunities[0]}
+          isLoading={opportunitiesLoading}
+        />
+      )}
 
       {/* Stats Grid */}
       <StatsGrid
@@ -427,6 +458,12 @@ export default function Dashboard() {
       )}
 
       {/* Recent Activity */}
+      {recentIdeasError && !recentIdeasData && (
+        <ErrorState
+          error="Failed to load recent ideas. Please try again."
+          onRetry={handleRefresh}
+        />
+      )}
       {recentIdeas.length > 0 && (
         <div className="space-y-4">
           <div className="space-y-1">
@@ -488,7 +525,12 @@ export default function Dashboard() {
           </Button>
         </div>
 
-        <TrendingClusters clusters={clustersData} isLoading={clustersLoading} />
+        <TrendingClusters
+          clusters={clustersData}
+          isLoading={clustersLoading}
+          error={clustersError}
+          onRetry={handleRefresh}
+        />
       </div>
     </div>
   );
