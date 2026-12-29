@@ -2,7 +2,7 @@ import pytest
 from httpx import AsyncClient
 
 from apps.api.app.config import get_settings
-from packages.core.models import Cluster
+from packages.core.models import Cluster, ClusterMembership, IdeaCandidate, RawPost
 
 pytestmark = pytest.mark.requires_db
 
@@ -84,3 +84,48 @@ async def test_list_clusters_search_q_empty_result(client: AsyncClient, db_sessi
     payload = response.json()
     assert payload["clusters"] == []
     assert payload["pagination"]["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_cluster_evidence_links_to_the_source_post(
+    client: AsyncClient, db_session
+):
+    """Each evidence item should carry the URL of the post it came from."""
+    cluster = Cluster(
+        label="Water Tracking",
+        keywords=["water"],
+        idea_count=1,
+        avg_sentiment=0.1,
+        quality_score=0.5,
+        trend_score=0.1,
+    )
+    post = RawPost(
+        source="test", url="https://example.com/post", url_hash="evidence", title="t"
+    )
+    db_session.add_all([cluster, post])
+    await db_session.flush()
+    idea = IdeaCandidate(
+        raw_post_id=post.id,
+        problem_statement="I wish I could track my water",
+        sentiment="neutral",
+        sentiment_score=0.0,
+        quality_score=0.5,
+    )
+    db_session.add(idea)
+    await db_session.flush()
+    db_session.add(
+        ClusterMembership(
+            cluster_id=cluster.id,
+            idea_id=idea.id,
+            similarity_score=0.9,
+            is_representative=True,
+        )
+    )
+    await db_session.commit()
+
+    response = await client.get(
+        f"/api/v1/clusters/{cluster.id}", headers=API_KEY_HEADER
+    )
+    assert response.status_code == 200
+    evidence = response.json()["evidence"]
+    assert [e["source_url"] for e in evidence] == ["https://example.com/post"]

@@ -7,6 +7,7 @@ import asyncio
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 
 from apps.worker.celery_app import celery_app
 
@@ -106,15 +107,30 @@ async def _run_ingestion_async(stats: dict):
                 raw_posts = [
                     p for p in raw_posts if not (p.source_metadata or {}).get("mock")
                 ]
+                # Post links are shown to users, so only web links may be stored.
+                raw_posts = [
+                    p
+                    for p in raw_posts
+                    if (p.url or "").startswith(("http://", "https://"))
+                ]
                 stats["fetched"] += len(raw_posts)
 
-                # 2. Process & Save with savepoint for atomic per-source commits
-                async with session.begin_nested():
-                    for post in raw_posts:
-                        if await _save_if_new(session, post):
-                            source_new += 1
-                        else:
-                            source_duplicates += 1
+                # 2. Save each post in its own savepoint, so one bad row does
+                # not discard the rest of the source.
+                for post in raw_posts:
+                    try:
+                        async with session.begin_nested():
+                            saved = await _save_if_new(session, post)
+                    except DBAPIError as e:
+                        if e.connection_invalidated:
+                            raise
+                        logger.error(f"Could not save a post from {source_name}: {e}")
+                        stats["errors"] += 1
+                        continue
+                    if saved:
+                        source_new += 1
+                    else:
+                        source_duplicates += 1
 
                 # Commit this source's posts
                 await session.commit()
