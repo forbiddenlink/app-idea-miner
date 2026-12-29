@@ -4,6 +4,8 @@ import { AlertTriangle } from 'lucide-react'
 interface Props {
   children: ReactNode
   fallback?: ReactNode
+  /** Clears a caught error when this value changes, such as the current path. */
+  resetKey?: string
 }
 
 interface State {
@@ -48,6 +50,12 @@ class ErrorBoundary extends Component<Props, State> {
         },
       })
     )
+  }
+
+  componentDidUpdate(prevProps: Props) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: null, errorInfo: null })
+    }
   }
 
   handleReset = () => {

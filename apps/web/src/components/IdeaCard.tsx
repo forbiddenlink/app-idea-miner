@@ -6,6 +6,7 @@ import { ExternalLink, Calendar, Link as LinkIcon, Heart } from "lucide-react";
 import { useFavorites } from "@/hooks/useFavorites";
 import { ContextMenu, createIdeaContextMenu } from "./ContextMenu";
 import { cn } from "@/utils/cn";
+import { safeHttpUrl } from "@/utils/safeUrl";
 
 interface IdeaCardProps {
   idea: Idea;
@@ -18,10 +19,11 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
 }) => {
   const { isFavorite, toggleFavorite } = useFavorites();
   const favorited = isFavorite(idea.id, "idea");
+  const sourceUrl = safeHttpUrl(idea.source_url);
   const contextMenuItems = createIdeaContextMenu({
     id: idea.id,
     problem_statement: idea.problem_statement,
-    source: idea.source_url ? { url: idea.source_url } : undefined,
+    source: sourceUrl ? { url: sourceUrl } : undefined,
   });
 
   const sentimentColor =
@@ -130,9 +132,9 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
               <span>Details</span>
               <LinkIcon className="h-3.5 w-3.5" />
             </Link>
-            {idea.source_url && (
+            {sourceUrl && (
               <a
-                href={idea.source_url}
+                href={sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 transition-colors hover:text-foreground"

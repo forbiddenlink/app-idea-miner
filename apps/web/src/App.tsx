@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from "react";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
 
 import { CommandPalette } from "@/components/CommandPalette";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -63,6 +63,7 @@ function NotFound() {
 function App() {
   useAppKeyboardShortcuts();
   useRouteMeta();
+  const { pathname } = useLocation();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
@@ -91,30 +92,32 @@ function App() {
             <SkipNavigation />
             <Navbar />
             <main id="main-content" tabIndex={-1} className="pb-8">
-              <Suspense fallback={<RouteSkeleton />}>
-                <Routes>
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/forgot-password" element={<ForgotPassword />} />
-                  <Route path="/reset-password" element={<ResetPassword />} />
-                  <Route path="/" element={<Dashboard />} />
-                  <Route path="/clusters" element={<ClusterExplorer />} />
-                  <Route path="/clusters/:id" element={<ClusterDetail />} />
-                  <Route path="/ideas/:id" element={<IdeaDetail />} />
-                  <Route path="/ideas" element={<Ideas />} />
-                  <Route
-                    path="/saved"
-                    element={
-                      <ProtectedRoute>
-                        <Saved />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route path="/analytics" element={<Analytics />} />
-                  <Route path="/opportunities" element={<Opportunities />} />
-                  <Route path="/settings" element={<Settings />} />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </Suspense>
+              <ErrorBoundary resetKey={pathname}>
+                <Suspense fallback={<RouteSkeleton />}>
+                  <Routes>
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route path="/reset-password" element={<ResetPassword />} />
+                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/clusters" element={<ClusterExplorer />} />
+                    <Route path="/clusters/:id" element={<ClusterDetail />} />
+                    <Route path="/ideas/:id" element={<IdeaDetail />} />
+                    <Route path="/ideas" element={<Ideas />} />
+                    <Route
+                      path="/saved"
+                      element={
+                        <ProtectedRoute>
+                          <Saved />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route path="/analytics" element={<Analytics />} />
+                    <Route path="/opportunities" element={<Opportunities />} />
+                    <Route path="/settings" element={<Settings />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </ErrorBoundary>
             </main>
             <Footer />
             <CommandPalette />

@@ -241,14 +241,21 @@ export default function Ideas() {
     setSearchQuery("");
   };
 
-  useEffect(() => {
-    setSearchQuery(activeSearch);
-  }, [activeSearch]);
+  // The URL search this input last matched. When the URL changes on its own
+  // (Back, a link), the input follows it instead of writing the old term back.
+  const syncedSearch = useRef(activeSearch);
 
   useEffect(() => {
-    if (debouncedSearch === activeSearch) return;
+    if (syncedSearch.current !== activeSearch) {
+      syncedSearch.current = activeSearch;
+      setSearchQuery(activeSearch);
+      return;
+    }
+    if (debouncedSearch !== searchQuery) return;
+    if (debouncedSearch.trim() === activeSearch) return;
+    syncedSearch.current = debouncedSearch.trim();
     updateParam("search", debouncedSearch || undefined);
-  }, [debouncedSearch, activeSearch, updateParam]);
+  }, [debouncedSearch, searchQuery, activeSearch, updateParam]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {

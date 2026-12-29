@@ -153,7 +153,7 @@ function OpportunityCard({
           {(opportunity.pay_intent_count ?? 0) > 0 && (
             <span
               title={`${opportunity.pay_intent_count} post${opportunity.pay_intent_count === 1 ? "" : "s"} in this cluster signal willingness to pay`}
-              className="inline-flex items-center rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+              className="inline-flex items-center rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:text-emerald-400"
             >
               💰 {opportunity.pay_intent_count} pay-intent
             </span>
@@ -170,10 +170,10 @@ function OpportunityCard({
               <span
                 key={competitor.name}
                 title={`Named as inadequate by ${competitor.count} post${competitor.count === 1 ? "" : "s"} in this cluster`}
-                className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-400"
               >
                 <span className="capitalize">{competitor.name}</span>
-                <span className="opacity-70">{competitor.count}</span>
+                <span>{competitor.count}</span>
               </span>
             ))}
           </div>

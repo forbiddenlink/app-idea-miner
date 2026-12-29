@@ -312,7 +312,9 @@ export default function ClusterExplorer() {
           )}
 
           {/* Empty State */}
-          {clusters.length === 0 &&
+          {!showInitialLoading &&
+            !error &&
+            clusters.length === 0 &&
             (activeSearch || minSize ? (
               <EmptySearchResults
                 onClearSearch={() => {

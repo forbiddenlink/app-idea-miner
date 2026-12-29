@@ -114,31 +114,34 @@ export default function AssaySlip({
             const startIndex = tickIndex;
             tickIndex += axis.max;
             return (
-              <div key={key}>
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="section-kicker">{label}</dt>
-                  <dd className="font-mono text-xs text-foreground">
-                    {axis.score}
-                    <span className="text-muted-foreground"> / {axis.max}</span>
-                  </dd>
-                </div>
-                <div
-                  className="mt-1.5 flex gap-[2px]"
-                  role="img"
-                  aria-label={`${label} ${axis.score} of ${axis.max}`}
-                >
-                  {Array.from({ length: axis.max }, (_, i) => (
-                    <span
-                      key={i}
-                      className="assay-tick"
-                      data-on={i < axis.score}
-                      style={{ ["--i" as string]: startIndex + i }}
-                    />
-                  ))}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {axis.description}
-                </p>
+              <div
+                key={key}
+                className="grid grid-cols-[1fr_auto] items-baseline gap-x-3"
+              >
+                <dt className="section-kicker">{label}</dt>
+                <dd className="font-mono text-xs text-foreground">
+                  {axis.score}
+                  <span className="text-muted-foreground"> / {axis.max}</span>
+                </dd>
+                <dd className="col-span-2">
+                  <div
+                    className="mt-1.5 flex gap-[2px]"
+                    role="img"
+                    aria-label={`${label} ${axis.score} of ${axis.max}`}
+                  >
+                    {Array.from({ length: axis.max }, (_, i) => (
+                      <span
+                        key={i}
+                        className="assay-tick"
+                        data-on={i < axis.score}
+                        style={{ ["--i" as string]: startIndex + i }}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {axis.description}
+                  </p>
+                </dd>
               </div>
             );
           })}
