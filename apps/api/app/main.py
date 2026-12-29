@@ -285,7 +285,11 @@ async def _check_database(has_database: bool, is_serverless: bool) -> tuple[dict
         return {"status": "up", "latency_ms": latency_ms, "message": "Connected"}, False
     except Exception as e:
         logger.error(f"Database health check failed: {e}")
-        return {"status": "down", "latency_ms": None, "error": str(e)}, True
+        return {
+            "status": "down",
+            "latency_ms": None,
+            "error": "Connection failed",
+        }, True
 
 
 async def _check_redis(has_redis: bool) -> tuple[dict, bool]:
@@ -309,7 +313,11 @@ async def _check_redis(has_redis: bool) -> tuple[dict, bool]:
         return {"status": "up", "latency_ms": latency_ms, "message": "Connected"}, False
     except Exception as e:
         logger.error(f"Redis health check failed: {e}")
-        return {"status": "down", "latency_ms": None, "error": str(e)}, True
+        return {
+            "status": "down",
+            "latency_ms": None,
+            "error": "Connection failed",
+        }, True
 
 
 def _check_worker_sync(has_redis: bool, is_serverless: bool) -> dict:
@@ -366,7 +374,7 @@ def _check_worker_sync(has_redis: bool, is_serverless: bool) -> dict:
         }
     except Exception as e:
         logger.error(f"Worker health check failed: {e}")
-        return {"status": "unknown", "error": str(e)}
+        return {"status": "unknown", "error": "Worker check failed"}
     finally:
         if celery_app is not None:
             celery_app.close()
@@ -482,7 +490,7 @@ app_version{{version="1.0.0"}} 1
             return metrics_output
     except Exception as e:
         logger.error(f"Metrics endpoint failed: {e}")
-        return f"# Error generating metrics: {str(e)}"
+        return "# Error generating metrics"
 
 
 @app.get("/", tags=["System"])
