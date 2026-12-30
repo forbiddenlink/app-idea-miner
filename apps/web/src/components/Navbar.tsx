@@ -62,7 +62,7 @@ export default function Navbar() {
       role="navigation"
       aria-label="Main navigation"
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 overflow-x-clip px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 overflow-x-clip px-4 sm:px-6 2xl:max-w-[90rem]">
         <Link to="/" className="group flex items-center gap-2.5" aria-label="App-Idea Miner home">
           <div className="grid h-9 w-9 place-items-center rounded-xl border border-primary/20 bg-gradient-to-br from-primary/20 via-primary/10 to-transparent text-primary shadow-raised">
             <Lightbulb className="h-4 w-4" aria-hidden="true" />
@@ -75,11 +75,11 @@ export default function Navbar() {
           </div>
         </Link>
 
-        <div className="hidden min-w-[16rem] flex-1 lg:block">
+        <div className="hidden min-w-[12rem] flex-1 2xl:block">
           <SearchAutocomplete />
         </div>
 
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="hidden items-center gap-1 xl:flex">
           {navigation.map((item) => {
             const Icon = item.icon
             const isActive = location.pathname === item.href
@@ -136,7 +136,7 @@ export default function Navbar() {
 
           <button
             type="button"
-            className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-raised transition hover:text-foreground md:hidden"
+            className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-raised transition hover:text-foreground xl:hidden"
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-navigation-menu"
@@ -150,14 +150,14 @@ export default function Navbar() {
       {mobileMenuOpen && (
         <button
           type="button"
-          className="fixed inset-0 top-16 z-40 bg-background/80 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 top-16 z-40 bg-background/80 backdrop-blur-sm xl:hidden"
           aria-label="Close mobile menu"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {mobileMenuOpen && (
-        <div id="mobile-navigation-menu" className="relative z-50 border-t border-border/70 bg-background/95 px-4 pb-4 pt-3 md:hidden">
+        <div id="mobile-navigation-menu" className="relative z-50 border-t border-border/70 bg-background/95 px-4 pb-4 pt-3 xl:hidden">
           <div className="card space-y-2 p-3">
             {navigation.map((item) => {
               const Icon = item.icon
