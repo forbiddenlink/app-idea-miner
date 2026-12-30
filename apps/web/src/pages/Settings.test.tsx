@@ -33,10 +33,10 @@ describe("Settings", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows all four data source names", () => {
+  it("lists the sources that feed the pipeline, without Reddit", () => {
     render(<Settings />);
     expect(screen.getByText("RSS Feeds")).toBeInTheDocument();
-    expect(screen.getByText("Reddit")).toBeInTheDocument();
+    expect(screen.queryByText("Reddit")).not.toBeInTheDocument();
     expect(screen.getByText("ProductHunt")).toBeInTheDocument();
     expect(screen.getByText("HackerNews")).toBeInTheDocument();
   });

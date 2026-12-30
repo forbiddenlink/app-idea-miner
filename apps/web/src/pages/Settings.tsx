@@ -3,7 +3,6 @@ import {
   Clock,
   Code2,
   Info,
-  MessageSquare,
   Rocket,
   Rss,
   Save,
@@ -46,11 +45,6 @@ const DATA_SOURCES = [
     name: "RSS Feeds",
     description: "Aggregates posts from configured RSS/Atom feeds",
     icon: Rss,
-  },
-  {
-    name: "Reddit",
-    description: "Monitors subreddits for app idea discussions",
-    icon: MessageSquare,
   },
   {
     name: "ProductHunt",
