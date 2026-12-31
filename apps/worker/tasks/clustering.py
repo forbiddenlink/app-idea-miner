@@ -7,6 +7,7 @@ creating cluster records, and managing cluster memberships.
 
 import asyncio
 import logging
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
@@ -93,6 +94,52 @@ def cluster_signals(ideas, post_meta: dict) -> dict[str, Any]:
     }
 
 
+async def _load_saved_clusters(session) -> dict[Any, tuple[Any, set]]:
+    """Map each saved cluster id to (created_at, its idea ids)."""
+    rows = await session.execute(
+        select(Cluster.id, Cluster.created_at, ClusterMembership.idea_id).join(
+            ClusterMembership, ClusterMembership.cluster_id == Cluster.id
+        )
+    )
+    saved: dict[Any, tuple[Any, set]] = {}
+    for row in rows:
+        saved.setdefault(row.id, (row.created_at, set()))[1].add(row.idea_id)
+    return saved
+
+
+def match_saved_clusters(
+    new_clusters: dict[int, set], saved: dict[Any, tuple[Any, set]]
+) -> dict[int, Any]:
+    """
+    Map each new cluster to the saved cluster it continues, if any.
+
+    Bookmarks and shared links store the cluster id, so a rebuild must not hand
+    out new ones. A new cluster continues a saved one when it holds more than
+    half of that cluster's ideas. Each saved id is used once; the largest
+    overlap wins.
+    """
+    saved_by_idea: dict[Any, list] = {}
+    for saved_id, (_, idea_ids) in saved.items():
+        for idea_id in idea_ids:
+            saved_by_idea.setdefault(idea_id, []).append(saved_id)
+
+    overlaps: Counter = Counter()
+    for new_id, idea_ids in new_clusters.items():
+        for idea_id in idea_ids:
+            for saved_id in saved_by_idea.get(idea_id, []):
+                overlaps[(new_id, saved_id)] += 1
+
+    matches: dict[int, Any] = {}
+    used: set = set()
+    for (new_id, saved_id), shared in overlaps.most_common():
+        if new_id in matches or saved_id in used:
+            continue
+        if shared * 2 > len(saved[saved_id][1]):
+            matches[new_id] = saved_id
+            used.add(saved_id)
+    return matches
+
+
 def _relabel_top_clusters(created: list[tuple[Cluster, list[str]]]) -> int:
     """Give the highest-scoring clusters an LLM-written name; return how many."""
     ranked = sorted(created, key=lambda pair: pair[0].quality_score or 0, reverse=True)
@@ -168,7 +215,9 @@ async def _run_clustering_async(
             # Step 1: Delete existing clusters if requested. Not committed here:
             # the delete and the rebuild land in the single commit at the end,
             # so a failed or empty run rolls back and keeps the old clusters.
+            saved_clusters: dict[Any, tuple[Any, set]] = {}
             if recreate_clusters:
+                saved_clusters = await _load_saved_clusters(session)
                 logger.info("Deleting existing clusters...")
                 await session.execute(delete(ClusterMembership))
                 await session.execute(delete(Cluster))
@@ -209,6 +258,17 @@ async def _run_clustering_async(
             clusters_created = 0
             created_clusters: list[tuple[Cluster, list[str]]] = []
             memberships_created = 0
+            continued = match_saved_clusters(
+                {
+                    cluster_id: {
+                        ideas[i].id
+                        for i in np.flatnonzero(cluster_result.labels == cluster_id)
+                    }
+                    for cluster_id in range(cluster_result.n_clusters)
+                },
+                saved_clusters,
+            )
+            logger.info(f"{len(continued)} clusters continue a saved one")
 
             for cluster_id in range(cluster_result.n_clusters):
                 cluster_mask = cluster_result.labels == cluster_id
@@ -263,6 +323,9 @@ async def _run_clustering_async(
                     quality_score=quality_score,
                     trend_score=trend_score,
                 )
+                if cluster_id in continued:
+                    cluster.id = continued[cluster_id]
+                    cluster.created_at = saved_clusters[cluster.id][0]
                 session.add(cluster)
                 await session.flush()
                 created_clusters.append((cluster, cluster_texts))
