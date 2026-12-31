@@ -197,8 +197,8 @@ function SentimentChart({
               outerRadius={120}
               dataKey="value"
             >
-              <Cell fill={COLORS.success} />
-              <Cell fill={COLORS.danger} />
+              <Cell fill={COLORS.success} aria-label={`${sentimentData[0].name}: ${sentimentData[0].value}`} />
+              <Cell fill={COLORS.danger} aria-label={`${sentimentData[1].name}: ${sentimentData[1].value}`} />
             </Pie>
             <Tooltip
               contentStyle={{
