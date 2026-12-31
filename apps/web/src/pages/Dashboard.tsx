@@ -18,6 +18,7 @@ import { EmptyClusterList, ErrorState } from "@/components/EmptyStates";
 import StatCard from "@/components/StatCard";
 import { Button } from "@/components/ui/button";
 import { formatVerdict } from "@/utils/verdict";
+import { useAuth } from "@/contexts/AuthContext";
 import { useGlobalToast } from "@/contexts/ToastContext";
 import { apiClient } from "@/services/api";
 import { Cluster, Opportunity } from "@/types";
@@ -208,6 +209,7 @@ function TrendingClusters({
 export default function Dashboard() {
   const queryClient = useQueryClient();
   const toast = useGlobalToast();
+  const { user } = useAuth();
   const { enabled: autoRefresh, interval: refreshInterval } =
     useRefreshSettings();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -355,28 +357,33 @@ export default function Dashboard() {
       <div className="card p-4">
         <div className="flex flex-wrap items-center gap-3">
           <span className="section-kicker mr-2">Quick Actions</span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => ingestMutation.mutate()}
-            disabled={ingestMutation.isPending}
-          >
-            <Play
-              className={`mr-2 h-4 w-4 ${ingestMutation.isPending ? "animate-pulse" : ""}`}
-            />
-            {ingestMutation.isPending ? "Ingesting…" : "Run Ingestion"}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => clusterMutation.mutate()}
-            disabled={clusterMutation.isPending}
-          >
-            <RefreshCw
-              className={`mr-2 h-4 w-4 ${clusterMutation.isPending ? "animate-spin" : ""}`}
-            />
-            {clusterMutation.isPending ? "Clustering…" : "Re-cluster"}
-          </Button>
+          {/* The jobs API accepts these from admins only (require_operator). */}
+          {user?.is_admin && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => ingestMutation.mutate()}
+                disabled={ingestMutation.isPending}
+              >
+                <Play
+                  className={`mr-2 h-4 w-4 ${ingestMutation.isPending ? "animate-pulse" : ""}`}
+                />
+                {ingestMutation.isPending ? "Ingesting…" : "Run Ingestion"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => clusterMutation.mutate()}
+                disabled={clusterMutation.isPending}
+              >
+                <RefreshCw
+                  className={`mr-2 h-4 w-4 ${clusterMutation.isPending ? "animate-spin" : ""}`}
+                />
+                {clusterMutation.isPending ? "Clustering…" : "Re-cluster"}
+              </Button>
+            </>
+          )}
           <Button asChild variant="outline" size="sm">
             <Link to="/opportunities">
               <Sparkles className="mr-2 h-4 w-4" />

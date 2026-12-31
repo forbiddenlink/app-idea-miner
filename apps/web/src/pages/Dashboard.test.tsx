@@ -42,6 +42,16 @@ vi.mock("@/contexts/ToastContext", () => ({
   ),
 }));
 
+const authUser = vi.hoisted(() => ({
+  current: null as { is_admin: boolean } | null,
+}));
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({ user: authUser.current }),
+  AuthProvider: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+
 // Stub Settings so localStorage reads don't blow up
 vi.mock("./Settings", () => ({
   useRefreshSettings: () => ({ enabled: false, interval: 60000 }),
@@ -91,6 +101,7 @@ vi.mock("@/services/api", () => ({
 import { apiClient } from "@/services/api";
 
 beforeEach(() => {
+  authUser.current = null;
   vi.mocked(apiClient.getAnalyticsSummary).mockResolvedValue(
     mockSummary as never,
   );
@@ -134,7 +145,31 @@ describe("Dashboard", () => {
     });
   });
 
-  it("shows Run Ingestion and Re-cluster quick action buttons", async () => {
+  it("hides Run Ingestion and Re-cluster from visitors", async () => {
+    render(<Dashboard />);
+    await screen.findByText("Fitness Tracker");
+    expect(
+      screen.queryByRole("button", { name: /run ingestion/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /re-cluster/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides Run Ingestion and Re-cluster from a signed-in non-admin", async () => {
+    authUser.current = { is_admin: false };
+    render(<Dashboard />);
+    await screen.findByText("Fitness Tracker");
+    expect(
+      screen.queryByRole("button", { name: /run ingestion/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /re-cluster/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Run Ingestion and Re-cluster to an admin", async () => {
+    authUser.current = { is_admin: true };
     render(<Dashboard />);
     expect(
       await screen.findByRole("button", { name: /run ingestion/i }),
